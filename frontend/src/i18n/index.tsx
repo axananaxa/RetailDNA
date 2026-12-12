@@ -3,6 +3,7 @@ import { ru, type Messages } from "./ru";
 import { en } from "./en";
 import { kk } from "./kk";
 import type { DeepPartial, Lang, Leaves } from "./types";
+import { setFormatLang } from "@/utils/format";
 
 export type { Lang } from "./types";
 export type TKey = Leaves<typeof ru>;
@@ -56,10 +57,20 @@ const STORAGE_KEY = "retaildna.lang";
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => {
-    const saved = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-    return saved === "kk" || saved === "en" ? saved : "ru";
+    let saved: string | null = null;
+    try {
+      saved = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
+    } catch {
+      /* storage unavailable */
+    }
+    const initial: Lang = saved === "kk" || saved === "en" ? saved : "ru";
+    // Number/date formatting and <html lang> must match the language from the very first render.
+    setFormatLang(initial);
+    if (typeof document !== "undefined") document.documentElement.lang = initial;
+    return initial;
   });
   const setLang = useCallback((l: Lang) => {
+    setFormatLang(l); // before re-render, so every fmt* call in the next render uses the new locale
     setLangState(l);
     try {
       localStorage.setItem(STORAGE_KEY, l);

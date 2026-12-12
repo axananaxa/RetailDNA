@@ -13,38 +13,54 @@ import {
 } from "lucide-react";
 import type { TKey } from "@/i18n";
 
+export type NavSection = "analytics" | "planning" | "management";
+
 export interface NavItem {
   to: string;
   label: TKey;
   icon: LucideIcon;
-  section: "main" | "action" | "quality";
+  section: NavSection;
   end?: boolean;
 }
 
 /** Sidebar navigation (10 destinations). "/dna" opens the last viewed outlet profile or an outlet picker. */
 export const NAV: NavItem[] = [
-  { to: "/", label: "nav.overview", icon: LayoutDashboard, section: "main", end: true },
-  { to: "/outlets", label: "nav.outlets", icon: Store, section: "main", end: true },
-  { to: "/dna", label: "nav.storeDna", icon: ScanSearch, section: "main" },
-  { to: "/products", label: "nav.products", icon: Package, section: "main" },
-  { to: "/forecast", label: "nav.forecast", icon: FlaskConical, section: "action" },
-  { to: "/recommendations", label: "nav.recommendations", icon: ListChecks, section: "action" },
-  { to: "/simulator", label: "nav.simulator", icon: SlidersHorizontal, section: "action" },
-  { to: "/risk", label: "nav.risk", icon: ShieldAlert, section: "quality" },
-  { to: "/model", label: "nav.model", icon: BrainCircuit, section: "quality" },
-  { to: "/supervisors", label: "nav.supervisors", icon: Users, section: "quality" },
+  { to: "/", label: "nav.overview", icon: LayoutDashboard, section: "analytics", end: true },
+  { to: "/outlets", label: "nav.outlets", icon: Store, section: "analytics", end: true },
+  { to: "/dna", label: "nav.storeDna", icon: ScanSearch, section: "analytics" },
+  { to: "/products", label: "nav.products", icon: Package, section: "analytics" },
+  { to: "/forecast", label: "nav.forecast", icon: FlaskConical, section: "planning" },
+  { to: "/recommendations", label: "nav.recommendations", icon: ListChecks, section: "planning" },
+  { to: "/simulator", label: "nav.simulator", icon: SlidersHorizontal, section: "planning" },
+  { to: "/risk", label: "nav.risk", icon: ShieldAlert, section: "planning" },
+  { to: "/model", label: "nav.model", icon: BrainCircuit, section: "management" },
+  { to: "/supervisors", label: "nav.supervisors", icon: Users, section: "management" },
 ];
 
-export const SECTIONS: { id: NavItem["section"]; label: TKey }[] = [
-  { id: "main", label: "nav.sectionMain" },
-  { id: "action", label: "nav.sectionAction" },
-  { id: "quality", label: "nav.sectionQuality" },
+export const SECTIONS: { id: NavSection; label: TKey }[] = [
+  { id: "analytics", label: "nav.sectionMain" },
+  { id: "planning", label: "nav.sectionAction" },
+  { id: "management", label: "nav.sectionQuality" },
 ];
+
+export function isActive(item: NavItem, pathname: string): boolean {
+  if (item.to === "/") return pathname === "/";
+  if (item.to === "/dna") return pathname.startsWith("/dna") || /^\/outlets\/[^/]+/.test(pathname);
+  if (item.end) return pathname === item.to;
+  return pathname.startsWith(item.to);
+}
+
+/** Nav item matching the current path (for titles / breadcrumbs). */
+export function navItemFor(pathname: string): NavItem | undefined {
+  return NAV.find((n) => isActive(n, pathname));
+}
 
 /** Title for the top bar, by pathname. */
 export function titleKeyFor(pathname: string): TKey {
-  if (pathname === "/") return "nav.overview";
-  if (/^\/outlets\/[^/]+/.test(pathname)) return "nav.storeDna";
-  const hit = NAV.filter((n) => n.to !== "/" && pathname.startsWith(n.to)).sort((a, b) => b.to.length - a.to.length)[0];
-  return hit?.label ?? "nav.overview";
+  return navItemFor(pathname)?.label ?? "nav.overview";
+}
+
+export function sectionKeyFor(pathname: string): TKey | undefined {
+  const item = navItemFor(pathname);
+  return SECTIONS.find((s) => s.id === item?.section)?.label;
 }

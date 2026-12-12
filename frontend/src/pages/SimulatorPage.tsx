@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import type { EChartsOption } from "echarts";
-import { AlertTriangle, Bookmark, Check, Loader2, Package, Scale, ShieldAlert, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { ArrowRight, Bookmark, Check, CheckCircle2, Loader2, Package, Scale, ShieldAlert, Sparkles, Store, Trash2, Wallet, X } from "lucide-react";
 import { useOutlet, useSimulate } from "@/hooks/queries";
 import { useUrlParams } from "@/hooks/useUrlParams";
 import { useT, type TKey } from "@/i18n";
@@ -19,14 +19,18 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorState } from "@/components/States";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Footnote } from "@/components/Footnote";
+import { Callout } from "@/components/Callout";
+import { GroupIcon } from "@/components/GroupIcon";
 import { EChart } from "@/components/charts/EChart";
-import { axisCommon, baseTooltip, chartColors, groupColor, legendCommon } from "@/components/charts/theme";
+import { axisCommon, baseTooltip, chartColors, legendCommon } from "@/components/charts/theme";
 import { OutletCombobox } from "@/features/outlets/OutletCombobox";
 import { PacksMeter } from "@/features/recommendations/RecommendationList";
-import { fmtCompact, fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtProb, fmtQty } from "@/utils/format";
+import { fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtProb, fmtQty, fmtPcs, fmtUnits } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import type { OutletProduct, SimulateItem, SimulateResponse } from "@/types/api";
+import { dlGroup, dlLocality, dlType } from "@/i18n/data";
+import { ApiTextNote, HelpTip } from "@/components/HelpTip";
 
 const ELIGIBLE = new Set(["recommended", "opportunity", "not_recommended"]);
 const MAX = 15;
@@ -57,7 +61,7 @@ function ComparisonChart({ result }: { result: SimulateResponse }) {
         formatter: (ps: unknown) => {
           const arrP = ps as { dataIndex: number; marker: string; seriesName: string; seriesIndex: number }[];
           const i = arrP[0]?.dataIndex ?? 0;
-          const fmt = i === 0 ? fmtMoney : (v: number) => `${fmtQty(v)} шт`;
+          const fmt = i === 0 ? fmtMoney : (v: number) => fmtPcs(v);
           return (
             `<b>${cats[i]}</b><br/>` +
             arrP.map((p) => `${p.marker}${p.seriesName}: <b>${fmt(p.seriesIndex === 0 ? baseVals[i] : addVals[i])}</b>`).join("<br/>")
@@ -78,7 +82,7 @@ function ComparisonChart({ result }: { result: SimulateResponse }) {
           stack: "s",
           data: baseVals.map((v) => (v > 0 ? 100 : 0)),
           barMaxWidth: 26,
-          itemStyle: { color: chartColors.historical },
+          itemStyle: { color: chartColors.history },
         },
         {
           name: `${t("sim.added")} (${t("kind.scenario")})`,
@@ -87,6 +91,7 @@ function ComparisonChart({ result }: { result: SimulateResponse }) {
           data: addVals.map((v, i) => pct(v, baseVals[i])),
           barMaxWidth: 26,
           itemStyle: { color: chartColors.scenario, borderRadius: [0, 4, 4, 0] },
+          emphasis: { disabled: true },
           label: {
             show: true,
             position: "right",
@@ -100,6 +105,70 @@ function ComparisonChart({ result }: { result: SimulateResponse }) {
     };
   }, [b, tot, t]);
   return <EChart option={option} height={150} />;
+}
+
+function HowItWorks() {
+  const t = useT();
+  const steps = [t("sim.step1"), t("sim.step2"), t("sim.step3")];
+  return (
+    <Card className="p-6">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-scenario-soft text-scenario" aria-hidden>
+          <Sparkles className="h-4 w-4" />
+        </span>
+        <div className="text-[16px] font-semibold text-ink">{t("sim.howTitle")}</div>
+      </div>
+      <ol className="space-y-3">
+        {steps.map((s, i) => (
+          <li key={i} className="flex items-start gap-3">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[12.5px] font-semibold text-primary-strong" aria-hidden>
+              {i + 1}
+            </span>
+            <span className="text-[14px] leading-6 text-ink-soft">{s}</span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+/** Before → after, built only from API values (baseline + scenario totals). */
+function BeforeAfter({ result }: { result: SimulateResponse }) {
+  const t = useT();
+  const b = result.baseline;
+  const tot = result.totals;
+  const addedSkus = arr<SimulateItem>(result.items).filter((i) => i.eligible).length;
+  const rows = [
+    { label: t("common.amount"), before: fmtMoneyCompact(b.amount_month), after: fmtMoneyCompact(b.amount_month + tot.amount_kzt), delta: `+${fmtMoneyCompact(tot.amount_kzt)}` },
+    { label: t("common.units"), before: fmtUnits(b.units_month, true), after: fmtUnits(b.units_month + tot.units, true), delta: `+${fmtUnits(tot.units, true)}` },
+    { label: t("common.kg"), before: fmtKg(b.kg_month), after: fmtKg(b.kg_month + tot.kg), delta: `+${fmtKg(tot.kg)}` },
+    { label: "SKU", before: fmtNumber(b.n_skus), after: fmtNumber(b.n_skus + addedSkus), delta: `+${fmtNumber(addedSkus)}` },
+  ];
+  return (
+    <div className="overflow-hidden rounded-lg border border-line">
+      <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 border-b border-line bg-subtle px-3 py-2.5 sm:px-4 text-[12px] font-medium text-ink-muted sm:gap-x-8">
+        <span />
+        <span className="flex flex-col items-end gap-1 text-right sm:flex-row sm:items-center sm:gap-1.5">
+          {t("sim.before")} <KindBadge kind="historical" withHint={false} />
+        </span>
+        <span aria-hidden />
+        <span className="flex flex-col items-end gap-1 text-right sm:flex-row sm:items-center sm:gap-1.5">
+          {t("sim.after")} <KindBadge kind="scenario" withHint={false} />
+        </span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 border-b border-line px-3 py-3 sm:px-4 last:border-0 sm:gap-x-8">
+          <span className="text-[13px] text-ink-muted">{r.label}</span>
+          <span className="text-right text-[14px] font-medium tabular-nums text-ink-soft">{r.before}</span>
+          <ArrowRight className="h-4 w-4 text-ink-faint" aria-hidden />
+          <span className="text-right">
+            <span className="block text-[14px] font-bold tabular-nums text-ink">{r.after}</span>
+            <span className="block text-[12px] font-medium tabular-nums text-scenario">{r.delta}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function SimulatorPage() {
@@ -191,32 +260,30 @@ export default function SimulatorPage() {
   const disclaimer = result?.disclaimer || t("sim.disclaimerFallback");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader title={t("sim.title")} subtitle={t("sim.subtitle")} badges={<KindBadge kind="scenario" />} />
 
-      <div className="flex gap-3 rounded-xl border border-scenario/25 bg-scenario-soft/60 px-4 py-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-scenario" />
-        <div className="text-[13px] text-ink">
-          <span className="font-semibold">{t("sim.disclaimerTitle")}: </span>
-          {disclaimer}{" "}
-          {!/каннибал/i.test(disclaimer) && <span className="text-ink-soft">{t("sim.noCausal")}</span>}
-        </div>
-      </div>
+      <Callout tone="scenario" title={<span className="inline-flex flex-wrap items-center gap-2">{t("sim.disclaimerTitle")} <ApiTextNote /></span>}>
+        {disclaimer} {!/каннибал/i.test(disclaimer) && <span>{t("sim.noCausal")}</span>}
+      </Callout>
 
-      <div className="grid gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
-        {/* Builder */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
+        {/* Inputs */}
         <Card className="self-start">
-          <CardHeader title={t("sim.pickOutlet")} />
+          <div className="border-b border-line px-5 py-4 sm:px-6">
+            <div className="eyebrow">{t("sim.inputsTitle")}</div>
+          </div>
+          <CardHeader title={t("sim.pickOutlet")} icon={<Store className="h-4 w-4" />} />
           <CardBody>
-            <OutletCombobox value={outletId} placeholder={t("common.selectOutlet")} onSelect={(o) => set({ outlet_id: o.outlet_id, sku_ids: null })} />
+            <OutletCombobox value={outletId} placeholder={t("common.selectOutlet")} ariaLabel={t("sim.pickOutlet")} onSelect={(o) => set({ outlet_id: o.outlet_id, sku_ids: null })} />
             {outlet.data?.outlet && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg bg-subtle px-3 py-2 text-[12.5px] text-ink-muted">
                 <Link className="link" to={`/outlets/${encodeURIComponent(outlet.data.outlet.outlet_id)}`}>
                   {outlet.data.outlet.outlet_id}
                 </Link>
-                · {outlet.data.outlet.type} · {outlet.data.outlet.locality}
-                {outlet.data.outlet.is_key_account && <Badge tone="secondary">KA</Badge>}
-                <span className="ml-auto tabular-nums">
+                · {dlType(outlet.data.outlet.type)} · {dlLocality(outlet.data.outlet.locality)}
+                {outlet.data.outlet.is_key_account && <Badge tone="slate">KA</Badge>}
+                <span className="ml-auto tabular-nums text-ink-soft">
                   {fmtMoneyCompact(outlet.data.outlet.amount_month)} {t("common.perMonthShort")}
                 </span>
               </div>
@@ -224,17 +291,18 @@ export default function SimulatorPage() {
           </CardBody>
           <div className="border-t border-line" />
           <CardHeader
+            icon={<Package className="h-4 w-4" />}
             title={t("sim.pickProducts")}
             subtitle={t("sim.pickHint")}
             actions={
               outletId && products.length ? (
                 <div className="flex gap-1">
-                  <Button size="sm" variant="ghost" onClick={selectRecommended}>
-                    <Sparkles className="h-3.5 w-3.5" /> {t("sim.selectRecommended")}
+                  <Button size="sm" variant="secondary" onClick={selectRecommended}>
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden /> {t("sim.selectRecommended")}
                   </Button>
                   {selected.length > 0 && (
-                    <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
-                      <X className="h-3.5 w-3.5" />
+                    <Button size="icon-sm" variant="tertiary" onClick={() => setSelected([])} aria-label={t("sim.clearSelection")}>
+                      <X className="h-4 w-4" />
                     </Button>
                   )}
                 </div>
@@ -254,20 +322,20 @@ export default function SimulatorPage() {
               <ErrorState error={outlet.error} onRetry={() => outlet.refetch()} compact />
             ) : (
               <>
-                <div className="mb-2 flex items-center justify-between text-[12px]">
-                  <span className={cn("font-medium tabular-nums", selected.length >= MAX ? "text-risk-medium" : "text-ink-soft")}>
+                <div className="mb-3 flex items-center justify-between text-[12.5px]">
+                  <span className={cn("font-medium tabular-nums", selected.length >= MAX ? "text-warning-strong" : "text-ink-soft")} aria-live="polite">
                     {t("sim.selected", { n: selected.length })}
                   </span>
                   <KindBadge kind="forecast" />
                 </div>
-                <div className="max-h-[560px] space-y-3 overflow-y-auto pr-1">
-                  {grouped.map(([g, list], gi) => (
+                <div className="max-h-[600px] space-y-4 overflow-y-auto pr-1">
+                  {grouped.map(([g, list]) => (
                     <div key={g}>
-                      <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-ink-muted">
-                        <span className="h-2 w-2 rounded-sm" style={{ background: groupColor(g, gi) }} />
-                        {g}
+                      <div className="mb-1.5 flex items-center gap-2 text-[12.5px] font-semibold text-ink-soft">
+                        <GroupIcon group={g} size="sm" />
+                        {dlGroup(g)}
                       </div>
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         {list.map((p) => {
                           const eligible = ELIGIBLE.has(p.status);
                           const on = selected.includes(p.sku_id);
@@ -280,24 +348,25 @@ export default function SimulatorPage() {
                               disabled={disabled}
                               aria-pressed={on}
                               className={cn(
-                                "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
-                                on ? "border-scenario/40 bg-scenario-soft" : "border-line hover:bg-canvas",
-                                disabled && "cursor-not-allowed opacity-55 hover:bg-transparent",
+                                "flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150",
+                                on ? "border-primary/60 bg-primary-subtle" : "border-line hover:border-line-strong hover:bg-subtle",
+                                disabled && "cursor-not-allowed opacity-50 hover:border-line hover:bg-transparent",
                               )}
                             >
                               <span
                                 className={cn(
-                                  "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                                  on ? "border-scenario bg-scenario text-white" : "border-line-strong bg-surface",
+                                  "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border",
+                                  on ? "border-primary-hover bg-primary text-primary-fg" : "border-line-strong bg-surface",
                                 )}
+                                aria-hidden
                               >
-                                {on && <Check className="h-3 w-3" />}
+                                {on && <Check className="h-3 w-3" strokeWidth={3} />}
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[12.5px] font-medium text-ink">{p.sku_name}</span>
-                                <span className="block text-[11px] text-ink-muted">
+                                <span className="block truncate text-[13px] font-medium text-ink">{p.sku_name}</span>
+                                <span className="block text-[12px] text-ink-muted">
                                   {eligible
-                                    ? `${fmtQty(p.units)} шт · ${fmtMoneyCompact(p.amount_kzt)} · ${t("common.category")} ${p.category || "—"}`
+                                    ? `${fmtPcs(p.units)} · ${fmtMoneyCompact(p.amount_kzt)} · ${t("common.category")} ${p.category || "—"}`
                                     : `${t("sim.ineligible")}: ${t(`status.${p.status}` as TKey)}`}
                                 </span>
                               </span>
@@ -317,9 +386,7 @@ export default function SimulatorPage() {
         {/* Result */}
         <div className="space-y-4">
           {!result && !sim.isPending ? (
-            <Card>
-              <EmptyState title={outletId ? t("sim.pickHint") : t("sim.noOutlet")} />
-            </Card>
+            <HowItWorks />
           ) : sim.error ? (
             <Card>
               <ErrorState error={sim.error} onRetry={() => outletId && sim.mutate({ outlet_id: outletId, sku_ids: selected })} />
@@ -331,18 +398,38 @@ export default function SimulatorPage() {
             </div>
           ) : (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: sim.isPending ? 0.6 : 1 }} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 2xl:grid-cols-3">
-                <KpiCard accent="scenario" kind="scenario" icon={<Wallet className="h-4 w-4" />} label={t("sim.totalAmount")} value={result.totals.amount_kzt} format={fmtMoneyCompact} sub={`+${fmtPct(result.baseline.amount_month > 0 ? result.totals.amount_kzt / result.baseline.amount_month : null, 0)} ${t("sim.vsBaseline")}`} />
-                <KpiCard accent="scenario" kind="scenario" icon={<Package className="h-4 w-4" />} label={t("sim.totalUnits")} value={result.totals.units} format={(n) => `${fmtQty(n)} шт`} sub={fmtKg(result.totals.kg)} />
-                <KpiCard accent="scenario" kind="scenario" icon={<Sparkles className="h-4 w-4" />} label={t("sim.expectedValue")} value={result.totals.expected_value_kzt} format={fmtMoneyCompact} />
-                <KpiCard icon={<Scale className="h-4 w-4" />} label={t("sim.minPackCost")} value={result.totals.min_pack_cost_kzt} format={fmtMoneyCompact} sub={t("sim.minPackCostHint")} />
-                <KpiCard accent="risk" icon={<ShieldAlert className="h-4 w-4" />} label={t("sim.highRisk")} value={result.totals.high_risk} format={(n) => fmtNumber(n)} />
-                <Card className="px-4 py-3.5">
-                  <div className="text-[12.5px] font-medium text-ink-muted">{t("sim.riskCounts")}</div>
-                  <div className="mt-2.5 flex gap-1.5">
-                    <Badge tone="low">{t("risk.low")} {riskCounts.low}</Badge>
-                    <Badge tone="medium">{t("risk.medium")} {riskCounts.medium}</Badge>
-                    <Badge tone="high">{t("risk.high")} {riskCounts.high}</Badge>
+              <Card>
+                <CardHeader
+                  title={t("sim.resultsTitle")}
+                  subtitle={`${t("sim.baseline")}: ${fmtMoney(result.baseline.amount_month)} · ${fmtUnits(result.baseline.units_month, true)}${t("common.perMonthShort")}`}
+                  icon={<CheckCircle2 className="h-4 w-4" />}
+                  actions={
+                    <Button size="sm" variant="primary" onClick={saveScenario} disabled={saved.length >= 3}>
+                      <Bookmark className="h-3.5 w-3.5" aria-hidden /> {t("sim.save")}
+                    </Button>
+                  }
+                />
+                <CardBody className="grid grid-cols-1 gap-5 2xl:grid-cols-[1.1fr_1fr]">
+                  <BeforeAfter result={result} />
+                  <div>
+                    <ComparisonChart result={result} />
+                    {notice && <div className="mt-2 text-[12.5px] text-warning-strong" role="status">{notice}</div>}
+                  </div>
+                </CardBody>
+              </Card>
+
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                <KpiCard tone="scenario" kind="scenario" icon={<Wallet className="h-4 w-4" />} label={t("sim.totalAmount")} value={result.totals.amount_kzt} format={fmtMoneyCompact} sub={`+${fmtPct(result.baseline.amount_month > 0 ? result.totals.amount_kzt / result.baseline.amount_month : null, 0)} ${t("sim.vsBaseline")}`} />
+                <KpiCard tone="scenario" kind="scenario" icon={<Package className="h-4 w-4" />} label={t("sim.totalUnits")} value={result.totals.units} format={(n) => fmtPcs(n)} sub={fmtKg(result.totals.kg)} />
+                <KpiCard tone="scenario" kind="scenario" icon={<Sparkles className="h-4 w-4" />} label={<span className="inline-flex items-center gap-1">{t("sim.expectedValue")} <HelpTip term="expectedValue" /></span>} value={result.totals.expected_value_kzt} format={fmtMoneyCompact} />
+                <KpiCard icon={<Scale className="h-4 w-4" />} label={<span className="inline-flex items-center gap-1">{t("sim.minPackCost")} <HelpTip term="minPack" /></span>} value={result.totals.min_pack_cost_kzt} format={fmtMoneyCompact} sub={t("sim.minPackCostHint")} />
+                <KpiCard tone="danger" icon={<ShieldAlert className="h-4 w-4" />} label={t("sim.highRisk")} value={result.totals.high_risk} format={(n) => fmtNumber(n)} />
+                <Card className="px-5 py-4">
+                  <div className="text-[13px] font-medium text-ink-muted">{t("sim.riskCounts")}</div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <Badge tone="success">{t("risk.low")} {riskCounts.low}</Badge>
+                    <Badge tone="warning">{t("risk.medium")} {riskCounts.medium}</Badge>
+                    <Badge tone="danger">{t("risk.high")} {riskCounts.high}</Badge>
                   </div>
                   <div className="mt-2 text-[12px] text-ink-muted">
                     {t("sim.baseline")}: {fmtNumber(result.baseline.n_skus)} SKU → {fmtNumber(result.baseline.n_skus + items.filter((i) => i.eligible).length)} SKU
@@ -350,76 +437,6 @@ export default function SimulatorPage() {
                 </Card>
               </div>
 
-              <Card>
-                <CardHeader
-                  title={`${t("sim.baseline")} vs ${t("sim.scenario")}`}
-                  subtitle={`${t("sim.baseline")}: ${fmtMoney(result.baseline.amount_month)} · ${fmtCompact(result.baseline.units_month)} шт${t("common.perMonthShort")}`}
-                  actions={
-                    <>
-                      <KindBadge kind="historical" />
-                      <KindBadge kind="scenario" />
-                      <Button size="sm" variant="primary" onClick={saveScenario} disabled={saved.length >= 3}>
-                        <Bookmark className="h-3.5 w-3.5" /> {t("sim.save")}
-                      </Button>
-                    </>
-                  }
-                />
-                <CardBody>
-                  <ComparisonChart result={result} />
-                  {notice && <div className="mt-2 text-[12px] text-risk-medium">{notice}</div>}
-                </CardBody>
-              </Card>
-
-              <Card className="overflow-hidden">
-                <CardHeader title={t("sim.items")} actions={<KindBadge kind="scenario" />} className="pb-3" />
-                <Table>
-                  <THead>
-                    <tr>
-                      <TH>{t("common.product")}</TH>
-                      <TH className="text-right">{t("common.unitsShort")}{t("common.perMonthShort")}</TH>
-                      <TH className="text-right">₸{t("common.perMonthShort")}</TH>
-                      <TH className="hidden text-right lg:table-cell">{t("common.kg")}</TH>
-                      <TH className="text-right">{t("common.minPack")}</TH>
-                      <TH>{t("recs.packs2m")}</TH>
-                      <TH className="text-right">P(≥1)</TH>
-                      <TH>{t("common.risk")}</TH>
-                      <TH className="hidden xl:table-cell">{t("sim.note")}</TH>
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {items.map((i) => (
-                      <TR key={i.sku_id} className={cn(!i.eligible && "bg-risk-high-soft/40")}>
-                        <TD>
-                          <div className="font-medium text-ink">{i.sku_name}</div>
-                          <div className="flex items-center gap-1 text-[11.5px] text-ink-muted">
-                            {i.group}
-                            {!i.eligible && <Badge tone="high">{t("sim.ineligible")}</Badge>}
-                          </div>
-                        </TD>
-                        <TD className="text-right tabular-nums">{fmtQty(i.units)}</TD>
-                        <TD className="text-right font-medium tabular-nums text-scenario">{fmtMoneyCompact(i.amount_kzt)}</TD>
-                        <TD className="hidden text-right tabular-nums lg:table-cell">{fmtKg(i.kg)}</TD>
-                        <TD className="text-right tabular-nums">
-                          {fmtNumber(i.min_pack)}
-                          {i.min_pack_cost_kzt != null && <div className="text-[11px] text-ink-muted">{fmtMoneyCompact(i.min_pack_cost_kzt)}</div>}
-                        </TD>
-                        <TD>
-                          <PacksMeter packs={i.packs_2m} />
-                        </TD>
-                        <TD className="text-right tabular-nums">{i.p_pack == null ? "—" : fmtProb(i.p_pack)}</TD>
-                        <TD>
-                          <RiskBadge risk={i.risk} />
-                        </TD>
-                        <TD className="hidden max-w-[260px] text-[12px] text-ink-soft xl:table-cell">
-                          <Tooltip content={i.note && i.note.length > 60 ? i.note : undefined}>
-                            <span className="line-clamp-2">{i.note || "—"}</span>
-                          </Tooltip>
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </Card>
             </motion.div>
           )}
           {sim.isPending && (
@@ -430,10 +447,70 @@ export default function SimulatorPage() {
         </div>
       </div>
 
+      {result && (
+<Card className="overflow-hidden">
+      <CardHeader title={t("sim.items")} actions={<KindBadge kind="scenario" />} className="pb-4" />
+      <Table>
+        <THead>
+          <tr>
+            <TH className="min-w-[240px]">{t("common.product")}</TH>
+            <TH className="text-right">{t("common.unitsShort")}{t("common.perMonthShort")}</TH>
+            <TH className="text-right">₸{t("common.perMonthShort")}</TH>
+            <TH className="hidden text-right lg:table-cell">{t("common.kg")}</TH>
+            <TH className="text-right">{t("common.minPack")}</TH>
+            <TH className="hidden md:table-cell">{t("recs.packs2m")}</TH>
+            <TH className="text-right">
+              <span className="inline-flex items-center gap-0.5">{t("forecast.pPack")} <HelpTip term="pPack" /></span>
+            </TH>
+            <TH>{t("common.risk")}</TH>
+            <TH className="hidden xl:table-cell">{t("sim.note")}</TH>
+          </tr>
+        </THead>
+        <TBody>
+          {items.map((i) => (
+            <TR key={i.sku_id} className={cn(!i.eligible && "bg-danger-soft/50")}>
+              <TD>
+                <div className="flex items-center gap-2.5">
+                  <GroupIcon group={i.group} />
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink">{i.sku_name}</div>
+                <div className="flex items-center gap-1 text-[11.5px] text-ink-muted">
+                  {dlGroup(i.group)}
+                  {!i.eligible && <Badge tone="danger">{t("sim.ineligible")}</Badge>}
+                </div>
+                  </div>
+                </div>
+              </TD>
+              <TD className="text-right tabular-nums">{fmtQty(i.units)}</TD>
+              <TD className="text-right font-semibold tabular-nums text-ink">{fmtMoneyCompact(i.amount_kzt)}</TD>
+              <TD className="hidden text-right tabular-nums lg:table-cell">{fmtKg(i.kg)}</TD>
+              <TD className="text-right tabular-nums">
+                {fmtNumber(i.min_pack)}
+                {i.min_pack_cost_kzt != null && <div className="text-[11px] text-ink-muted">{fmtMoneyCompact(i.min_pack_cost_kzt)}</div>}
+              </TD>
+              <TD className="hidden md:table-cell">
+                <PacksMeter packs={i.packs_2m} />
+              </TD>
+              <TD className="text-right tabular-nums">{i.p_pack == null ? "—" : fmtProb(i.p_pack)}</TD>
+              <TD>
+                <RiskBadge risk={i.risk} />
+              </TD>
+              <TD className="hidden max-w-[360px] text-[12.5px] text-ink-soft xl:table-cell">
+                <Tooltip content={i.note && i.note.length > 60 ? i.note : undefined}>
+                  <span className="line-clamp-2">{i.note || "—"}</span>
+                </Tooltip>
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </Card>
+      )}
+
       {saved.length > 0 && (
         <Card className="overflow-hidden">
           <CardHeader title={t("sim.compare")} subtitle={t("sim.savedHint")} actions={<KindBadge kind="scenario" />} className="pb-3" />
-          <div className="grid gap-3 px-5 pb-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 px-5 pb-5 md:grid-cols-3">
             <AnimatePresence>
               {saved.map((s, idx) => (
                 <motion.div
@@ -442,7 +519,7 @@ export default function SimulatorPage() {
                   initial={{ opacity: 0, scale: 0.97 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.97 }}
-                  className="rounded-lg border border-scenario/25 bg-surface p-4"
+                  className="rounded-lg border border-line bg-surface p-4"
                 >
                   <div className="flex items-start justify-between">
                     <div>
@@ -454,7 +531,7 @@ export default function SimulatorPage() {
                       </Link>
                       <span className="text-[12px] text-ink-muted"> · {s.skuIds.length} SKU</span>
                     </div>
-                    <Button size="icon" variant="ghost" aria-label={t("sim.remove")} onClick={() => setSaved((xs) => xs.filter((x) => x.id !== s.id))}>
+                    <Button size="icon-sm" variant="tertiary" aria-label={t("sim.remove")} onClick={() => setSaved((xs) => xs.filter((x) => x.id !== s.id))}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -462,7 +539,7 @@ export default function SimulatorPage() {
                     <dt className="text-ink-muted">{t("sim.totalAmount")}</dt>
                     <dd className="text-right font-semibold tabular-nums text-scenario">{fmtMoneyCompact(s.result.totals.amount_kzt)}</dd>
                     <dt className="text-ink-muted">{t("sim.totalUnits")}</dt>
-                    <dd className="text-right tabular-nums">{fmtQty(s.result.totals.units)} шт</dd>
+                    <dd className="text-right tabular-nums">{fmtPcs(s.result.totals.units)}</dd>
                     <dt className="text-ink-muted">{t("sim.expectedValue")}</dt>
                     <dd className="text-right tabular-nums">{fmtMoneyCompact(s.result.totals.expected_value_kzt)}</dd>
                     <dt className="text-ink-muted">{t("sim.minPackCost")}</dt>
@@ -474,7 +551,7 @@ export default function SimulatorPage() {
                   </dl>
                   <div className="mt-3 flex flex-wrap gap-1">
                     {arr<SimulateItem>(s.result.items).map((i) => (
-                      <Badge key={i.sku_id} tone={i.risk === "high" ? "high" : "outline"} title={i.sku_name}>
+                      <Badge key={i.sku_id} tone={i.risk === "high" ? "danger" : "outline"} title={i.sku_name}>
                         {i.sku_id}
                       </Badge>
                     ))}

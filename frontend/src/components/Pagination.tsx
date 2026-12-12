@@ -23,17 +23,25 @@ export function Pagination({
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-[12.5px] text-ink-muted">
+    <nav
+      aria-label={t("common.pagination")}
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3 text-[13px] text-ink-muted"
+    >
       <div className="tabular-nums">
-        {fmtNumber(from)}–{fmtNumber(to)} {t("common.of")} {fmtNumber(total)}
+        <span className="font-medium text-ink">
+          {fmtNumber(from)}–{fmtNumber(to)}
+        </span>{" "}
+        {t("common.of")} {fmtNumber(total)}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         {onPageSize && (
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-2">
+            <span className="hidden sm:inline">{t("common.perPage")}</span>
             <select
-              className="h-7 rounded-md border border-line-strong bg-surface px-1.5 text-[12.5px] text-ink focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-8 rounded-md border border-line-strong bg-surface px-2 text-[13px] text-ink hover:border-ink-faint focus:border-primary-hover focus:outline-none focus:ring-[3px] focus:ring-primary/20"
               value={pageSize}
               onChange={(e) => onPageSize(Number(e.target.value))}
+              aria-label={t("common.perPage")}
             >
               {sizes.map((s) => (
                 <option key={s} value={s}>
@@ -41,21 +49,20 @@ export function Pagination({
                 </option>
               ))}
             </select>
-            <span>{t("common.perPage")}</span>
           </label>
         )}
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label={t("common.prev")}>
+          <Button size="icon-sm" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label={t("common.prev")}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="min-w-[72px] text-center tabular-nums">
+          <span className="min-w-[64px] text-center tabular-nums text-ink-soft">
             {page} / {pages}
           </span>
-          <Button size="icon" variant="ghost" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label={t("common.next")}>
+          <Button size="icon-sm" variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label={t("common.next")}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
       </div>
-    </div>
+    </nav>
   );
 }

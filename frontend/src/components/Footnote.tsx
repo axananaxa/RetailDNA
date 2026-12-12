@@ -7,9 +7,9 @@ import { cn } from "@/utils/cn";
 export function Footnote({ children, className }: { children?: ReactNode; className?: string }) {
   const t = useT();
   return (
-    <p className={cn("flex items-center gap-1.5 text-[11.5px] text-ink-faint", className)}>
-      <Info className="h-3.5 w-3.5 shrink-0" />
-      {children ?? t("common.shipmentsFootnote")}
+    <p className={cn("flex items-start gap-1.5 text-[12px] leading-[18px] text-ink-muted", className)}>
+      <Info className="mt-px h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden />
+      <span>{children ?? t("common.shipmentsFootnote")}</span>
     </p>
   );
 }

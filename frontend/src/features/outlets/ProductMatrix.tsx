@@ -4,9 +4,11 @@ import type { OutletProduct } from "@/types/api";
 import { useT, type TKey } from "@/i18n";
 import { STATUS_CELL, STATUS_ORDER } from "@/components/StatusBadge";
 import { Tooltip } from "@/components/ui/tooltip";
-import { groupColor } from "@/components/charts/theme";
+import { GroupIcon } from "@/components/GroupIcon";
+import { STATUS_ICON } from "@/components/StatusBadge";
 import { fmtDate, fmtMoney, fmtQty } from "@/utils/format";
 import { cn } from "@/utils/cn";
+import { dlCategory, dlGroup } from "@/i18n/data";
 
 /** 40-SKU matrix grouped by product group, colored by status. Click → forecast lab. */
 export function ProductMatrix({ products, outletId }: { products: OutletProduct[]; outletId: string }) {
@@ -31,22 +33,27 @@ export function ProductMatrix({ products, outletId }: { products: OutletProduct[
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-x-3 gap-y-1.5">
-        {STATUS_ORDER.filter((s) => counts[s]).map((s) => (
-          <span key={s} className="inline-flex items-center gap-1.5 text-[12px] text-ink-soft">
-            <span className={cn("h-3 w-3 rounded-[3px] border", STATUS_CELL[s])} />
-            {t(`status.${s}` as TKey)} <span className="tabular-nums text-ink-faint">{counts[s]}</span>
-          </span>
-        ))}
+      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2 rounded-lg bg-subtle px-3 py-2.5" aria-label={t("outlet.legend")}>
+        {STATUS_ORDER.filter((s) => counts[s]).map((s) => {
+          const Icon = STATUS_ICON[s];
+          return (
+            <span key={s} className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-soft">
+              <span className={cn("flex h-4 w-4 items-center justify-center rounded border", STATUS_CELL[s])} aria-hidden>
+                {Icon && <Icon className="h-2.5 w-2.5" />}
+              </span>
+              {t(`status.${s}` as TKey)} <span className="tabular-nums text-ink-muted">{counts[s]}</span>
+            </span>
+          );
+        })}
       </div>
-      <div className="space-y-3">
-        {grouped.map(([group, items], gi) => (
-          <div key={group} className="grid gap-2 lg:grid-cols-[170px_1fr] lg:items-start">
-            <div className="flex items-center gap-2 pt-1.5 text-[12.5px] font-medium text-ink">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: groupColor(group, gi) }} />
-              <span className="truncate">{group}</span>
+      <div className="space-y-4">
+        {grouped.map(([group, items]) => (
+          <div key={group} className="grid grid-cols-1 gap-2 lg:grid-cols-[190px_1fr] lg:items-start">
+            <div className="flex items-center gap-2 pt-1 text-[13px] font-medium text-ink">
+              <GroupIcon group={group} size="sm" />
+              <span className="truncate">{dlGroup(group)}</span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-8">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {items.map((p) => (
                 <Tooltip
                   key={p.sku_id}
@@ -54,13 +61,13 @@ export function ProductMatrix({ products, outletId }: { products: OutletProduct[
                     <div className="space-y-0.5">
                       <div className="font-semibold">{p.sku_name}</div>
                       <div>
-                        {t(`status.${p.status}` as TKey)} · {p.kind === "forecast" ? t("kind.forecast") : t("kind.historical")}: {fmtQty(p.units)} шт/мес,{" "}
+                        {t(`status.${p.status}` as TKey)} · {p.kind === "forecast" ? t("kind.forecast") : t("kind.historical")}: {fmtQty(p.units)} {t("forecast.unitsAxis")},{" "}
                         {fmtMoney(p.amount_kzt)}
                       </div>
                       {p.category && (
                         <div>
                           {t("common.category")} {p.category}
-                          {p.category_label ? ` — ${p.category_label}` : ""}
+                          {dlCategory(p.category_label) ? ` — ${dlCategory(p.category_label)}` : ""}
                         </div>
                       )}
                       {p.last_shipment && (
@@ -75,20 +82,19 @@ export function ProductMatrix({ products, outletId }: { products: OutletProduct[
                   <button
                     type="button"
                     onClick={() => navigate(`/forecast?outlet_id=${encodeURIComponent(outletId)}&sku_id=${encodeURIComponent(p.sku_id)}`)}
+                    aria-label={`${p.sku_name}: ${t(`status.${p.status}` as TKey)}, ${fmtQty(p.units)} ${t("forecast.unitsAxis")}`}
                     className={cn(
-                      "group flex min-h-[54px] flex-col justify-between rounded-md border px-2 py-1.5 text-left transition-all hover:-translate-y-px hover:shadow-card",
+                      "group flex min-h-[60px] flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-[transform,box-shadow] duration-150 hover:-translate-y-px hover:shadow-raised",
                       STATUS_CELL[p.status] ?? "border-line bg-surface",
                     )}
                   >
                     <div className="flex items-start justify-between gap-1">
-                      <span className="line-clamp-2 text-[11.5px] font-medium leading-[14px] text-ink">{p.sku_name}</span>
-                      {p.category && <span className="shrink-0 rounded bg-white/70 px-1 text-[10px] font-semibold leading-4">{p.category}</span>}
+                      <span className="line-clamp-2 text-[12px] font-medium leading-[15px] text-ink">{p.sku_name}</span>
+                      {p.category && <span className="shrink-0 rounded bg-white/80 px-1 text-[10.5px] font-semibold leading-4 text-ink-soft">{p.category}</span>}
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[11px]">
-                      <span className="tabular-nums">
-                        {fmtQty(p.units)}
-                        <span className="opacity-60"> шт{p.kind === "forecast" ? " · прогн." : ""}</span>
-                      </span>
+                    <div className="mt-1.5 text-[11.5px] tabular-nums">
+                      <span className={cn("font-semibold", p.kind === "forecast" ? "text-forecast-strong" : "text-ink-soft")}>{fmtQty(p.units)}</span>
+                      <span className="text-ink-muted"> {t("common.unitsShort")}{p.kind === "forecast" ? ` · ${t("kind.forecast")}` : ""}</span>
                     </div>
                   </button>
                 </Tooltip>

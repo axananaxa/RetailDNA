@@ -2,44 +2,90 @@ import { motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import type { ForecastDriver } from "@/types/api";
 import { useT } from "@/i18n";
-import { fmtNumber, fmtProb, fmtQty } from "@/utils/format";
+import { fmtNumber, fmtPcs, fmtProb, fmtQty } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
 
-/** Forecast point with a low–high interval on a shared scale. */
-export function IntervalBar({ low, point, high, scaleMax }: { low: number; point: number; high: number; scaleMax?: number }) {
-  const max = Math.max(scaleMax ?? 0, high, point) * 1.1 || 1;
+export interface IntervalMarker {
+  value: number;
+  label: string;
+  /** Tailwind classes for the marker (fill) and its text. */
+  dot: string;
+  text: string;
+  shape?: "diamond" | "line";
+}
+
+/**
+ * ONE forecast value (average per month) with its real low–high interval from the API,
+ * plus optional reference markers (validation fact, current level) on the same 0-based scale.
+ */
+export function IntervalBar({
+  low,
+  point,
+  high,
+  scaleMax,
+  markers = [],
+  unit = "",
+}: {
+  low: number;
+  point: number;
+  high: number;
+  scaleMax?: number;
+  markers?: IntervalMarker[];
+  unit?: string;
+}) {
+  const hasBand = Number.isFinite(low) && Number.isFinite(high);
+  const max = Math.max(scaleMax ?? 0, hasBand ? high : 0, Number.isFinite(point) ? point : 0, ...markers.map((m) => m.value).filter(Number.isFinite)) * 1.1 || 1;
   const pos = (v: number) => `${Math.max(0, Math.min(1, v / max)) * 100}%`;
   return (
-    <div className="pt-5">
-      <div className="relative h-2 rounded-full bg-ink/[0.06]">
-        <motion.div
-          className="absolute inset-y-0 rounded-full bg-primary/25"
+    <div>
+      <div className="relative mt-6 h-2.5 rounded-full bg-ink/[0.06]" role="img" aria-label={`${fmtQty(point)} ${unit}, ${fmtQty(low)} – ${fmtQty(high)}`}>
+        {hasBand && <motion.div
+          className="absolute inset-y-0 rounded-full bg-forecast/25"
           initial={false}
           animate={{ left: pos(low), width: `calc(${pos(high)} - ${pos(low)})` }}
-          transition={{ type: "spring", stiffness: 200, damping: 26 }}
-        />
+          transition={{ type: "tween", duration: 0.2, ease: "easeOut" }}
+        />}
+        {markers.map((m) =>
+          m.shape === "line" ? (
+            <span key={m.label} className={cn("absolute -top-1.5 h-[22px] w-0.5 -translate-x-1/2 rounded", m.dot)} style={{ left: pos(m.value) }} aria-hidden />
+          ) : (
+            <span key={m.label} className={cn("absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 border-white", m.dot)} style={{ left: pos(m.value) }} aria-hidden />
+          ),
+        )}
         <motion.div
-          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-primary shadow"
+          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-forecast shadow-raised"
           initial={false}
           animate={{ left: pos(point) }}
-          transition={{ type: "spring", stiffness: 200, damping: 26 }}
+          transition={{ type: "tween", duration: 0.2, ease: "easeOut" }}
         />
         <motion.span
-          className="absolute -top-5 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold tabular-nums text-primary-strong"
+          className="absolute -top-6 -translate-x-1/2 whitespace-nowrap text-[12px] font-semibold tabular-nums text-forecast-strong"
           initial={false}
           animate={{ left: pos(point) }}
+          transition={{ type: "tween", duration: 0.2, ease: "easeOut" }}
         >
           {fmtQty(point)}
         </motion.span>
       </div>
-      <div className="mt-1.5 flex justify-between text-[11.5px] tabular-nums text-ink-muted">
+      <div className="mt-2 flex justify-between text-[12px] tabular-nums text-ink-muted">
         <span>0</span>
-        <span>
-          {fmtQty(low)} – {fmtQty(high)} шт
-        </span>
-        <span>{fmtQty(max)}</span>
+        <span>{fmtQty(max)} {unit}</span>
       </div>
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] text-ink-soft">
+        {hasBand && (
+          <li className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-5 rounded-full bg-forecast/25" aria-hidden />
+            {fmtQty(low)} – {fmtQty(high)} {unit}
+          </li>
+        )}
+        {markers.map((m) => (
+          <li key={m.label} className="inline-flex items-center gap-1.5">
+            <span className={cn(m.shape === "line" ? "h-3.5 w-0.5 rounded" : "h-2.5 w-2.5 rotate-45", m.dot)} aria-hidden />
+            <span className={m.text}>{m.label}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -54,22 +100,25 @@ export function PackGauge({ packs, minPack }: { packs: number; minPack: number }
   return (
     <div>
       <div className="flex items-baseline gap-2">
-        <span className={cn("text-[26px] font-semibold tabular-nums leading-8", ok ? "text-ink" : "text-risk-medium")}>{fmtNumber(packs, 1)}</span>
-        <span className="text-[12.5px] text-ink-muted">упак. / 2 мес.</span>
+        <span className={cn("text-[26px] font-bold tabular-nums leading-8", ok ? "text-ink" : "text-warning-strong")}>{fmtNumber(packs, 1)}</span>
+        <span className="text-[12.5px] text-ink-muted">{t("forecast.packsPer2m")}</span>
       </div>
       <div className="relative mt-3 h-3 overflow-visible rounded-full bg-ink/[0.06]">
         <motion.div
-          className={cn("absolute inset-y-0 left-0 rounded-full", ok ? "bg-primary" : "bg-risk-medium")}
+          className={cn("absolute inset-y-0 left-0 rounded-full", ok ? "bg-success" : "bg-warning")}
           initial={{ width: 0 }}
           animate={{ width: `${pct * 100}%` }}
           transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
         />
-        <div className="absolute -top-1 bottom-[-4px] w-[2px] rounded bg-ink" style={{ left: `${threshold * 100}%` }} />
-        <span className="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[10.5px] text-ink-muted" style={{ left: `${threshold * 100}%` }}>
-          1 упак. = {fmtNumber(minPack)} шт
+        <div className="absolute -top-1 bottom-[-4px] w-[2px] rounded bg-ink/80" style={{ left: `${threshold * 100}%` }} aria-hidden />
+        <span
+          className={cn("absolute top-4 whitespace-nowrap text-[11.5px] text-ink-muted", threshold < 0.2 ? "-translate-x-1" : "-translate-x-1/2")}
+          style={{ left: `${threshold * 100}%` }}
+        >
+          {t("forecast.onePack", { n: fmtPcs(minPack) })}
         </span>
       </div>
-      <div className={cn("mt-6 text-[12.5px] font-medium", ok ? "text-primary-strong" : "text-risk-medium")}>
+      <div className={cn("mt-6 text-[13px] font-medium", ok ? "text-success-strong" : "text-warning-strong")}>
         {ok ? t("forecast.packsOk") : t("forecast.packsBad")}
       </div>
     </div>
@@ -119,19 +168,19 @@ export function DriverList({ drivers }: { drivers: ForecastDriver[] }) {
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: i * 0.04 }}
-            className="flex items-start gap-3 py-2"
+            className="flex items-start gap-3 py-2.5"
           >
             <span
               className={cn(
                 "mt-0.5 rounded-md p-1",
-                d.effect === "up" ? "bg-primary-soft text-primary" : d.effect === "down" ? "bg-risk-high-soft text-risk-high" : "bg-ink/[0.05] text-ink-muted",
+                d.effect === "up" ? "bg-success-soft text-success-strong" : d.effect === "down" ? "bg-danger-soft text-danger" : "bg-ink/[0.05] text-ink-muted",
               )}
             >
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] text-ink">{d.text || d.label}</span>
-              {d.text && d.label && <span className="block text-[11.5px] text-ink-muted">{d.label}</span>}
+              <span className="block text-[13.5px] leading-5 text-ink">{d.text || d.label}</span>
+              {d.text && d.label && <span className="block text-[12px] text-ink-muted">{d.label}</span>}
             </span>
             <span className="shrink-0 text-right text-[12.5px] font-medium tabular-nums text-ink-soft">{d.value}</span>
           </motion.li>

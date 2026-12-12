@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Wallet, Sparkles, Ban, PackageSearch, Store, FilterX } from "lucide-react";
+import { Download, Loader2, Wallet, PlusCircle, Ban, PackageSearch, PackageCheck, Store, FilterX, Info } from "lucide-react";
 import { useRep, useReps } from "@/hooks/queries";
 import { useUrlParams } from "@/hooks/useUrlParams";
 import { useT } from "@/i18n";
@@ -22,9 +22,21 @@ import { PlanTable } from "@/features/recommendations/PlanTable";
 import { fmtKg, fmtMoneyCompact, fmtNumber, fmtUnits } from "@/utils/format";
 import { arr, RISK_ORDER, sortBy, uniq } from "@/utils/data";
 import type { PlanRow, Recommendation, RepRow } from "@/types/api";
+import { dlGroup, dlType } from "@/i18n/data";
 
 type Tab = "new" | "current" | "dns" | "verify";
 const PAGE = 25;
+const MAX_NEW = 15;
+
+function TabCount({ n, tone }: { n: number; tone: "success" | "slate" | "danger" | "warning" }) {
+  const cls = {
+    success: "bg-success-soft text-success-strong",
+    slate: "bg-ink/[0.06] text-ink-soft",
+    danger: "bg-danger-soft text-danger-strong",
+    warning: "bg-warning-soft text-warning-strong",
+  }[tone];
+  return <span className={`inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-1.5 text-[11.5px] font-semibold tabular-nums ${cls}`}>{n}</span>;
+}
 
 function sortRows<T extends object>(rows: T[], s: SortState): T[] {
   return sortBy(rows, (r) => {
@@ -120,14 +132,14 @@ export default function RecommendationsPage() {
         ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={t("recs.title")}
         subtitle={t("recs.subtitle")}
         actions={
           <>
             <SearchSelect
-              className="w-[280px]"
+              className="w-full sm:w-[280px]"
               options={repOptions}
               value={repId}
               onChange={(v) => set({ rep_id: v })}
@@ -142,7 +154,11 @@ export default function RecommendationsPage() {
           </>
         }
       />
-      {exportError && <div className="rounded-lg border border-risk-high/30 bg-risk-high-soft px-3 py-2 text-[12.5px] text-risk-high">{exportError}</div>}
+      {exportError && (
+        <div role="alert" className="rounded-lg border border-danger/25 bg-danger-soft px-4 py-2.5 text-[13px] text-danger-strong">
+          {exportError}
+        </div>
+      )}
 
       {reps.error && !reps.data ? (
         <Card>
@@ -154,72 +170,60 @@ export default function RecommendationsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            <KpiCard loading={!r} icon={<Store className="h-4 w-4" />} label={t("recs.kpiOutlets")} value={r?.n_outlets} format={(n) => fmtNumber(n)} sub={r ? `${t("common.supervisor")}: ${r.supervisor_id}` : undefined} />
-            <KpiCard loading={!r} icon={<Wallet className="h-4 w-4" />} kind="historical" label={t("recs.kpiCurrent")} value={r?.current_amount} format={fmtMoneyCompact} sub={r ? `${fmtUnits(r.current_units, true)} · ${fmtKg(r.current_kg)}` : undefined} />
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <KpiCard
               loading={!r}
-              accent="forecast"
-              icon={<Sparkles className="h-4 w-4" />}
+              tone="success"
+              icon={<PlusCircle className="h-4 w-4" />}
               kind="forecast"
               label={t("recs.kpiNew")}
               value={r?.new_amount}
               format={fmtMoneyCompact}
-              sub={
-                r ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    {fmtNumber(r.n_new)} · {fmtUnits(r.new_units, true)}
-                    {r.risk && (
-                      <>
-                        <Badge tone="low">{fmtNumber(r.risk.low)}</Badge>
-                        <Badge tone="medium">{fmtNumber(r.risk.medium)}</Badge>
-                        <Badge tone="high">{fmtNumber(r.risk.high)}</Badge>
-                      </>
-                    )}
-                  </span>
-                ) : undefined
-              }
+              sub={r ? `${fmtNumber(r.n_new)} / ${MAX_NEW} · ${fmtUnits(r.new_units, true)} · ${fmtKg(r.new_kg)}` : undefined}
+              className="col-span-2 lg:col-span-1"
             />
-            <KpiCard loading={!r} accent="risk" icon={<Ban className="h-4 w-4" />} label={t("recs.kpiDns")} value={r?.n_dns} format={(n) => fmtNumber(n)} />
-            <KpiCard
-              loading={!r}
-              icon={<PackageSearch className="h-4 w-4" />}
-              label={t("recs.kpiVerify")}
-              value={r?.n_verify}
-              format={(n) => fmtNumber(n)}
-            />
+            <KpiCard loading={!r} tone="primary" icon={<Wallet className="h-4 w-4" />} kind="historical" label={t("recs.kpiCurrent")} value={r?.current_amount} format={fmtMoneyCompact} sub={r ? `${fmtUnits(r.current_units, true)} · ${fmtKg(r.current_kg)}` : undefined} />
+            <KpiCard loading={!r} icon={<Store className="h-4 w-4" />} label={t("recs.kpiOutlets")} value={r?.n_outlets} format={(n) => fmtNumber(n)} sub={r ? `${t("common.supervisor")}: ${r.supervisor_id}` : undefined} />
+            <KpiCard loading={!r} tone="danger" icon={<Ban className="h-4 w-4" />} label={t("recs.kpiDns")} value={r?.n_dns} format={(n) => fmtNumber(n)} />
+            <KpiCard loading={!r} tone="warning" icon={<PackageSearch className="h-4 w-4" />} label={t("recs.kpiVerify")} value={r?.n_verify} format={(n) => fmtNumber(n)} />
           </div>
 
           <Tabs value={tab} onValueChange={(v) => set({ tab: v === "new" ? null : v })}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <TabsList>
-                <TabsTrigger value="new">
-                  {t("recs.tabNew")} <Badge tone="primary">{newRows.length}</Badge>
-                </TabsTrigger>
-                <TabsTrigger value="current">
-                  {t("recs.tabCurrent")} <Badge tone="historical">{current.length}</Badge>
-                </TabsTrigger>
-                <TabsTrigger value="dns">
-                  {t("recs.tabDns")} <Badge tone="high">{dns.length}</Badge>
-                </TabsTrigger>
-                <TabsTrigger value="verify">
-                  {t("recs.tabVerify")} <Badge tone="medium">{verify.length}</Badge>
-                </TabsTrigger>
-              </TabsList>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select className="w-[170px]" aria-label={t("recs.filterGroup")} placeholder={`${t("recs.filterGroup")}: ${t("common.all").toLowerCase()}`} options={groups.map((g) => ({ value: g, label: g }))} value={group} onValueChange={setGroup} />
+            <TabsList variant="underline" className="grid grid-cols-2 gap-x-2 md:flex">
+              <TabsTrigger value="new">
+                <PlusCircle className="h-4 w-4 text-success" aria-hidden />
+                {t("recs.tabNew")} <TabCount n={newRows.length} tone="success" />
+              </TabsTrigger>
+              <TabsTrigger value="current">
+                <PackageCheck className="h-4 w-4 text-ink-muted" aria-hidden />
+                {t("recs.tabCurrent")} <TabCount n={current.length} tone="slate" />
+              </TabsTrigger>
+              <TabsTrigger value="dns">
+                <Ban className="h-4 w-4 text-danger" aria-hidden />
+                {t("recs.tabDns")} <TabCount n={dns.length} tone="danger" />
+              </TabsTrigger>
+              <TabsTrigger value="verify">
+                <PackageSearch className="h-4 w-4 text-warning" aria-hidden />
+                {t("recs.tabVerify")} <TabCount n={verify.length} tone="warning" />
+              </TabsTrigger>
+            </TabsList>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[13px] font-medium text-ink-soft">{t("common.filters")}</span>
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <Select className="w-full sm:w-[180px]" aria-label={t("recs.filterGroup")} placeholder={`${t("recs.filterGroup")}: ${t("common.all").toLowerCase()}`} options={groups.map((g) => ({ value: g, label: dlGroup(g) }))} value={group} onValueChange={setGroup} />
                 <Select
-                  className="w-[140px]"
+                  className="w-full sm:w-[150px]"
                   aria-label={t("recs.filterRisk")}
                   placeholder={`${t("recs.filterRisk")}: ${t("common.any").toLowerCase()}`}
                   options={(["low", "medium", "high"] as const).map((x) => ({ value: x, label: t(`risk.${x}`) }))}
                   value={risk}
                   onValueChange={setRisk}
                 />
-                <Select className="w-[150px]" aria-label={t("recs.filterType")} placeholder={`${t("recs.filterType")}: ${t("common.all").toLowerCase()}`} options={types.map((x) => ({ value: x, label: x }))} value={otype} onValueChange={setOtype} />
+                <Select className="w-full sm:w-[160px]" aria-label={t("recs.filterType")} placeholder={`${t("recs.filterType")}: ${t("common.all").toLowerCase()}`} options={types.map((x) => ({ value: x, label: dlType(x) }))} value={otype} onValueChange={setOtype} />
                 <Select
-                  className="w-[150px]"
+                  className="w-full sm:w-[160px]"
                   aria-label={t("recs.sortBy")}
+                  highlight={false}
                   options={sortOptions}
                   value={`${sort.sort}:${sort.order}`}
                   onValueChange={(v) => {
@@ -229,7 +233,7 @@ export default function RecommendationsPage() {
                 />
                 {anyFilter && (
                   <Button
-                    variant="ghost"
+                    variant="tertiary"
                     size="sm"
                     onClick={() => {
                       setGroup("");
@@ -251,9 +255,14 @@ export default function RecommendationsPage() {
               <>
                 <TabsContent value="new">
                   <Card className="overflow-hidden">
-                    <div className="flex items-center justify-between px-4 py-2.5 text-[12.5px] text-ink-muted">
-                      <span>{t("recs.tabNew")}</span>
-                      <KindBadge kind="forecast" />
+                    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                      <p className="max-w-3xl text-[13px] leading-5 text-ink-soft">{t("recs.descNew")}</p>
+                      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                        <Badge tone={newRows.length >= MAX_NEW ? "primary" : "neutral"} className="h-auto min-h-[22px] shrink whitespace-normal py-1 leading-4 tabular-nums">
+                          {t("recs.limitNote", { n: newRows.length })}
+                        </Badge>
+                        <KindBadge kind="forecast" />
+                      </div>
                     </div>
                     {rep.isLoading ? <TableSkeleton rows={8} /> : <RecommendationList items={filteredNew} empty={<EmptyState title={anyFilter ? t("common.emptyFiltered") : t("recs.empty")} compact />} />}
                   </Card>
@@ -261,10 +270,17 @@ export default function RecommendationsPage() {
                 {(["current", "dns", "verify"] as const).map((k) => (
                   <TabsContent key={k} value={k}>
                     <Card className="overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2.5 text-[12.5px] text-ink-muted">
-                        <span>
-                          {k === "current" ? t("recs.tabCurrent") : k === "dns" ? t("riskPage.desc_do_not_sell") : t("riskPage.desc_verify")}
-                        </span>
+                      <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+                        <p className="flex max-w-3xl items-start gap-2 text-[13px] leading-5 text-ink-soft">
+                          {k === "dns" ? (
+                            <Ban className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden />
+                          ) : k === "verify" ? (
+                            <PackageSearch className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+                          ) : (
+                            <Info className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden />
+                          )}
+                          {k === "current" ? t("recs.descCurrent") : k === "dns" ? t("riskPage.desc_do_not_sell") : t("riskPage.desc_verify")}
+                        </p>
                         <KindBadge kind="historical" />
                       </div>
                       {rep.isLoading ? (

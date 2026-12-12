@@ -53,15 +53,19 @@ export const useReps = () => useQuery({ queryKey: qk.reps, queryFn: ({ signal })
 export const useRep = (id: string | undefined) =>
   useQuery({ queryKey: qk.rep(id ?? ""), queryFn: ({ signal }) => api.rep(id!, signal), enabled: !!id, staleTime: LONG });
 
+/**
+ * Risk list. Previous data is kept only while paging inside the SAME category —
+ * switching the category never shows the old category's rows (skeleton instead).
+ */
 export const useRisk = (kind: RiskKind, page: number, pageSize: number) =>
   useQuery({
     queryKey: qk.risk(kind, page, pageSize),
     queryFn: ({ signal }) => api.risk({ kind, page, page_size: pageSize }, signal),
     staleTime: LONG,
-    placeholderData: keepPreviousData,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === kind ? prev : undefined),
   });
 
-export const useModel = () => useQuery({ queryKey: qk.model, queryFn: ({ signal }) => api.model(signal), staleTime: LONG });
+export const useModel = (enabled = true) => useQuery({ queryKey: qk.model, queryFn: ({ signal }) => api.model(signal), staleTime: LONG, enabled });
 export const useSupervisors = () => useQuery({ queryKey: qk.supervisors, queryFn: ({ signal }) => api.supervisors(signal), staleTime: LONG });
 export const useSupervisor = (id: string | undefined) =>
   useQuery({ queryKey: qk.supervisor(id ?? ""), queryFn: ({ signal }) => api.supervisor(id!, signal), enabled: !!id, staleTime: LONG });

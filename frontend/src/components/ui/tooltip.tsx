@@ -4,6 +4,10 @@ import { cn } from "@/utils/cn";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 
+/**
+ * Hover/focus hint. Never put information here that is not available elsewhere on the page —
+ * tooltips are a shortcut, not the only path (touch & keyboard users).
+ */
 export function Tooltip({
   content,
   children,
@@ -23,10 +27,8 @@ export function Tooltip({
         <TooltipPrimitive.Content
           side={side}
           sideOffset={6}
-          className={cn(
-            "z-50 max-w-xs rounded-md bg-ink px-2.5 py-1.5 text-[12px] leading-4 text-white shadow-pop data-[state=delayed-open]:animate-in",
-            className,
-          )}
+          collisionPadding={12}
+          className={cn("z-50 max-w-xs rounded-md bg-ink px-2.5 py-1.5 text-[12px] leading-4 text-white shadow-pop", className)}
         >
           {content}
           <TooltipPrimitive.Arrow className="fill-ink" />

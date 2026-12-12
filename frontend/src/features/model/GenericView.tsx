@@ -1,4 +1,4 @@
-import { fmtMoney, fmtNumber, fmtPct } from "@/utils/format";
+import { fmtBool, fmtMoney, fmtNumber, fmtPct } from "@/utils/format";
 import { humanizeKey } from "@/utils/data";
 import { useI18n, translate, type TKey } from "@/i18n";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -27,7 +27,7 @@ export function useKeyLabel() {
 
 export function formatScalar(key: string, v: unknown): string {
   if (v === null || v === undefined) return "—";
-  if (typeof v === "boolean") return v ? "да" : "нет";
+  if (typeof v === "boolean") return fmtBool(v);
   if (typeof v === "number") {
     if (!Number.isFinite(v)) return "—";
     if (SHARE_HINT.test(key) && Math.abs(v) <= 1) return fmtPct(v, 1);

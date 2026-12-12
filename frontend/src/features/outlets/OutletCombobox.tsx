@@ -8,6 +8,7 @@ import { fmtMoneyCompact } from "@/utils/format";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/utils/cn";
 import type { OutletRow } from "@/types/api";
+import { dlType } from "@/i18n/data";
 
 /**
  * Searchable outlet picker backed by GET /api/outlets?search=…
@@ -21,6 +22,7 @@ export function OutletCombobox({
   inputClassName,
   autoFocus,
   clearOnSelect,
+  ariaLabel,
 }: {
   value?: string;
   onSelect: (outlet: Pick<OutletRow, "outlet_id"> & Partial<OutletRow>) => void;
@@ -29,6 +31,7 @@ export function OutletCombobox({
   inputClassName?: string;
   autoFocus?: boolean;
   clearOnSelect?: boolean;
+  ariaLabel?: string;
 }) {
   const t = useT();
   const id = useId();
@@ -88,12 +91,13 @@ export function OutletCombobox({
   return (
     <div ref={boxRef} className={cn("relative", className)}>
       <div className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-ink-faint" />
+        <Search className="pointer-events-none absolute left-3 h-4 w-4 text-ink-faint" aria-hidden />
         <input
           role="combobox"
           aria-expanded={open}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
+          aria-label={ariaLabel ?? placeholder ?? t("common.typeToSearch")}
           autoFocus={autoFocus}
           value={text}
           placeholder={placeholder ?? t("common.typeToSearch")}
@@ -104,7 +108,7 @@ export function OutletCombobox({
           onFocus={() => setOpen(true)}
           onKeyDown={onKey}
           className={cn(
-            "h-9 w-full rounded-lg border border-line-strong bg-surface pl-8 pr-8 text-sm text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20",
+            "h-9 w-full rounded-md border border-line-strong bg-surface pl-9 pr-8 text-[14px] text-ink placeholder:text-ink-muted transition-colors hover:border-ink-faint focus:border-primary-hover focus:bg-surface focus:outline-none focus:ring-[3px] focus:ring-primary/20",
             inputClassName,
           )}
         />
@@ -114,7 +118,7 @@ export function OutletCombobox({
           <button
             type="button"
             aria-label={t("common.clear")}
-            className="absolute right-2 rounded p-0.5 text-ink-faint hover:text-ink"
+            className="absolute right-2 rounded p-0.5 text-ink-muted hover:text-ink"
             onClick={() => {
               setText("");
               setOpen(false);
@@ -128,10 +132,10 @@ export function OutletCombobox({
         <div
           id={`${id}-list`}
           role="listbox"
-          className="absolute z-50 mt-1 max-h-80 w-full min-w-[300px] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-pop"
+          className="absolute z-50 mt-1.5 max-h-80 w-full min-w-[min(320px,90vw)] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-pop"
         >
           {isError ? (
-            <div className="px-3 py-2.5 text-[12.5px] text-risk-high">{t("common.apiUnavailable")}</div>
+            <div className="px-3 py-2.5 text-[13px] text-danger-strong">{t("common.apiUnavailable")}</div>
           ) : items.length === 0 ? (
             <div className="px-3 py-2.5 text-[12.5px] text-ink-muted">{isFetching ? t("common.loading") : t("common.noResults")}</div>
           ) : (
@@ -146,15 +150,15 @@ export function OutletCombobox({
                 onClick={() => choose(o)}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px]",
-                  i === active ? "bg-primary-soft/70" : "hover:bg-canvas",
+                  i === active ? "bg-primary-subtle" : "hover:bg-subtle",
                 )}
               >
                 <Store className="h-4 w-4 shrink-0 text-ink-faint" />
                 <span className="font-medium text-ink">{o.outlet_id}</span>
                 <span className="min-w-0 flex-1 truncate text-ink-muted">
-                  {o.type} · {o.locality || o.district}
+                  {dlType(o.type)} · {o.locality || o.district}
                 </span>
-                {o.is_key_account && <Badge tone="secondary">KA</Badge>}
+                {o.is_key_account && <Badge tone="slate">KA</Badge>}
                 <span className="shrink-0 tabular-nums text-[12px] text-ink-muted">{fmtMoneyCompact(o.amount_month)}</span>
               </button>
             ))
