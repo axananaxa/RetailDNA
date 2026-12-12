@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Generated (re-create with: python run_pipeline.py)
+artifacts/*.parquet
+artifacts/*.json
+
+# Env / IDE
+.env
+.idea/
+.vscode/
+*.log

@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink;
+    font-feature-settings: "cv11", "ss01", "tnum" 0;
+    font-size: 14px;
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: rgb(var(--c-primary) / 0.18);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-line-strong)) transparent;
+  }
+}
+
+@layer components {
+  .link {
+    @apply font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors hover:text-primary hover:decoration-primary;
+  }
+  .stat-label {
+    @apply text-[11px] font-medium uppercase tracking-wide text-ink-muted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
