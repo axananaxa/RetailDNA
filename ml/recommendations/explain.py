@@ -50,6 +50,22 @@ def _pct(x: float) -> str:
     return f"{x * 100:.0f}%"
 
 
+def p_text(p: float) -> str:
+    """Scenario probability for people: never shows 0% or 100%.
+
+    p_pack is the share of empirical out-of-fold error scenarios in which the
+    placement sells one min pack in 2 months - an estimate, not a guarantee.
+    On val_pairs the top bin (p >= 0.99) sold a pack in 88 of 88 cases, but the
+    number of such pairs is finite, so we print ">=99%" instead of "100%".
+    """
+    p = float(p)
+    if p >= 0.99:
+        return "≥99%"
+    if p < 0.01:
+        return "<1%"
+    return f"~{p * 100:.0f}%"
+
+
 def _u(lq) -> float:
     return float(np.expm1(lq)) if lq is not None and not pd.isna(lq) else float("nan")
 
@@ -82,7 +98,14 @@ def concept_text(k: str, r) -> str:
         if pd.isna(r.get("intro_t_lq")):
             return "Прошлых постановок этого товара в такие точки почти не было"
         fail = r.get("intro_t_fail")
-        tail = f", в {_pct(fail)} случаев партия не ушла за 2 мес." if not pd.isna(fail) else ""
+        if pd.isna(fail):
+            tail = ""
+        elif fail <= 0:
+            tail = "; во всех прошлых случаях партия ушла за 2 мес."
+        elif fail >= 1:
+            tail = "; ни в одном прошлом случае партия не ушла за 2 мес."
+        else:
+            tail = f"; в {_pct(fail)} прошлых случаев партия не ушла за 2 мес."
         return f"Прошлые новые постановки товара в «{t}»: ~{_fmt(_u(r['intro_t_lq']))} шт/мес на 2–3-й месяц{tail}"
     if k == "history":
         if bool(r.get("is_new")):
@@ -111,9 +134,10 @@ def reason_new(r) -> str:
     d = drivers(r, top=1)[0]
     return (f"{r['sku_name']} в {r['type']} {r['outlet_id']}: ждём ~{_fmt(r['pred_units'])} шт/мес "
             f"(~{_fmt(r['pred_units'] * r['price_kzt'])} ₸); {d['text'][0].lower() + d['text'][1:]}; "
-            f"шанс продать партию {int(r['min_pack'])} шт за 2 мес — {_pct(r['p_pack'])}.")
+            f"партия {int(r['min_pack'])} шт уходит за 2 мес в {p_text(r['p_pack'])} сценариев ошибки модели (оценка, не гарантия).")
 
 
 def summary_text(r) -> str:
     return (f"Ожидаем ~{_fmt(r['pred_units'], 1)} шт/мес (диапазон {_fmt(r['pred_low'], 1)}–{_fmt(r['pred_high'], 1)}). "
-            f"Минимальная партия {int(r['min_pack'])} шт уйдёт за 2 месяца с вероятностью {_pct(r['p_pack'])}.")
+            f"Минимальная партия {int(r['min_pack'])} шт уходит за 2 месяца в {p_text(r['p_pack'])} сценариев ошибки модели "
+            f"(эмпирическая оценка по проверочным парам, не гарантия).")

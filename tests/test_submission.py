@@ -67,3 +67,15 @@ def test_plan_money_and_weight(data):
     assert np.allclose(p["amount_kzt"], (p["units"] * p["price_kzt"]).round(0), atol=1)
     assert np.allclose(p["kg"], (p["units"] * p["weight_kg"]).round(2), atol=0.011)
     assert (p["units"] >= 0).all()
+
+
+def test_probability_text_never_claims_certainty():
+    """p_pack is a share of error scenarios, not a guarantee: never print 100% or 0%."""
+    from ml.recommendations.explain import p_text
+    assert p_text(1.0) == "≥99%" and p_text(0.995) == "≥99%"
+    assert p_text(0.0) == "<1%"
+    assert p_text(0.734) == "~73%"
+    plan = pd.read_csv(SUB / "plan.csv")
+    reasons = plan["reason"].dropna().astype(str)
+    assert not reasons.str.contains(r"(?<![\d.,])100%").any()
+    assert not reasons.str.contains(r"(?<![\d.,~<≥])0%").any()

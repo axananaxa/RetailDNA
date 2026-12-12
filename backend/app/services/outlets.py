@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app.services.builders import outlet_row, recommendation
+from ml.recommendations.explain import p_text
 from backend.app.services.store import Store, clean
 
 SORTABLE = {"outlet_id", "type", "district", "locality", "area_m2", "checkouts", "n_skus", "units_month",
@@ -111,10 +112,10 @@ def outlet_profile(s: Store, outlet_id: str) -> dict | None:
         reason = pr["reason"] if pr is not None else (
             "Прогноз для новой постановки" if not stocked else "Товар стоит в точке")
         if status == "not_recommended":
-            reason = (f"Низкий шанс продать партию {int(r['min_pack'])} шт за 2 мес ({r['p_pack']:.0%})"
+            reason = (f"Низкий шанс продать партию {int(r['min_pack'])} шт за 2 мес ({p_text(r['p_pack'])} сценариев)"
                       if r["p_pack"] < 0.5 else "Ожидаемая польза ниже стоимости риска")
         elif status == "opportunity":
-            reason = f"Можно поставить: ~{r['pred_units']:.1f} шт/мес, шанс продать партию {r['p_pack']:.0%}"
+            reason = f"Можно поставить: ~{r['pred_units']:.1f} шт/мес, партия уходит в {p_text(r['p_pack'])} сценариев"
         elif status == "validation":
             reason = "Проверочная пара (val_pairs): в рекомендации не включается по правилам кейса"
         products.append({

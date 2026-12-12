@@ -23,7 +23,7 @@ import { EChart } from "@/components/charts/EChart";
 import { axisCommon, baseTooltip, chartColors, groupColor, legendCommon } from "@/components/charts/theme";
 import { OutletCombobox } from "@/features/outlets/OutletCombobox";
 import { PacksMeter } from "@/features/recommendations/RecommendationList";
-import { fmtCompact, fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtQty } from "@/utils/format";
+import { fmtCompact, fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtProb, fmtQty } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import type { OutletProduct, SimulateItem, SimulateResponse } from "@/types/api";
@@ -406,7 +406,7 @@ export default function SimulatorPage() {
                         <TD>
                           <PacksMeter packs={i.packs_2m} />
                         </TD>
-                        <TD className="text-right tabular-nums">{i.p_pack == null ? "—" : fmtPct(i.p_pack, 0)}</TD>
+                        <TD className="text-right tabular-nums">{i.p_pack == null ? "—" : fmtProb(i.p_pack)}</TD>
                         <TD>
                           <RiskBadge risk={i.risk} />
                         </TD>

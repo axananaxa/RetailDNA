@@ -11,6 +11,7 @@ frontend/dist/
 # Generated (re-create with: python run_pipeline.py)
 artifacts/*.parquet
 artifacts/*.json
+artifacts/experiments/
 
 # Env / IDE
 .env

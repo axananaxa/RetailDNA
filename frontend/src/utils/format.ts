@@ -75,6 +75,17 @@ export function fmtPct(n: Num, digits = 1): string {
   return `${fmtNumber(n * 100, digits)}${NNBSP}%`;
 }
 
+/**
+ * Scenario probability (p_pack): an empirical estimate, never shown as 0 % or 100 %.
+ * 0.999 → "≥99 %", 0.004 → "<1 %", 0.73 → "73 %".
+ */
+export function fmtProb(n: Num): string {
+  if (!ok(n)) return DASH;
+  if (n >= 0.99) return `≥99${NNBSP}%`;
+  if (n < 0.01) return `<1${NNBSP}%`;
+  return fmtPct(n, 0);
+}
+
 export function fmtRatio(n: Num, digits = 2): string {
   if (!ok(n)) return DASH;
   return fmtNumber(n, digits, digits);

@@ -5,7 +5,7 @@ import numpy as np
 
 from backend.app.services.builders import outlet_row, product_row
 from backend.app.services.store import Store, clean
-from ml.recommendations.explain import drivers, summary_text
+from ml.recommendations.explain import drivers, p_text, summary_text
 
 DISCLAIMER = ("Валовая оценка отгрузок новых товаров в точку, а не гарантированный прирост выручки точки. "
               "Возможное замещение других товаров (каннибализация) в данных не измеряется.")
@@ -15,11 +15,11 @@ def _risk_reasons(r) -> list[str]:
     out = []
     p = float(r["p_pack"])
     if p < 0.45:
-        out.append(f"Высок риск, что партия {int(r['min_pack'])} шт не уйдёт за 2 месяца (шанс продажи {p:.0%})")
+        out.append(f"Высок риск, что партия {int(r['min_pack'])} шт не уйдёт за 2 месяца (уходит в {p_text(p)} сценариев)")
     elif p < 0.7:
-        out.append(f"Средний риск: партия {int(r['min_pack'])} шт уйдёт за 2 месяца с вероятностью {p:.0%}")
+        out.append(f"Средний риск: партия {int(r['min_pack'])} шт уходит за 2 месяца в {p_text(p)} сценариев")
     else:
-        out.append(f"Партия {int(r['min_pack'])} шт уйдёт за 2 месяца с вероятностью {p:.0%}")
+        out.append(f"Партия {int(r['min_pack'])} шт уходит за 2 месяца в {p_text(p)} сценариев ошибки модели — оценка, не гарантия")
     if bool(r.get("is_new")):
         out.append("Точка открылась недавно — короткая история, неопределённость выше")
     if int(r.get("n_group_stocked") or 0) == 0:

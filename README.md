@@ -79,6 +79,8 @@ CSV) · What-if симулятор · Управление рисками · И�
 * `docs/ARCHITECTURE.md` — структура и поток данных
 * `docs/API_CONTRACT.md` — контракт API (фронтенд ⇄ бэкенд)
 * `docs/MODEL_EXPLANATION.md` — методология, метрики, ограничения
+* `docs/EXPERIMENTS.md` — аудит v1.1 и контролируемые эксперименты (что проверили, что не сработало)
+* `PROJECT_STATUS.md` — текущее состояние и задачи для следующей сессии
 * `docs/TEAM_WORKFLOW.md` — роли, ветки, правила merge
 * `docs/NEXT_STEPS.md` — план развития
 * `analytics/data_quality.md` — отчёт об очистке данных

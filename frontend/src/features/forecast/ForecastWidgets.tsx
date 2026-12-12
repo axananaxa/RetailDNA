@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import type { ForecastDriver } from "@/types/api";
 import { useT } from "@/i18n";
-import { fmtNumber, fmtPct, fmtQty } from "@/utils/format";
+import { fmtNumber, fmtProb, fmtQty } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
 
@@ -83,7 +83,7 @@ export function ProbabilityRing({ p, size = 84 }: { p: number; size?: number }) 
   const v = Math.max(0, Math.min(1, p));
   const color = v >= 0.7 ? "rgb(var(--c-risk-low))" : v >= 0.45 ? "rgb(var(--c-risk-medium))" : "rgb(var(--c-risk-high))";
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={fmtPct(v, 0)}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={fmtProb(v)}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--c-ink) / 0.07)" strokeWidth={7} />
       <motion.circle
         cx={size / 2}
@@ -100,7 +100,7 @@ export function ProbabilityRing({ p, size = 84 }: { p: number; size?: number }) 
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
       <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-ink text-[15px] font-semibold">
-        {fmtPct(v, 0)}
+        {fmtProb(v)}
       </text>
     </svg>
   );

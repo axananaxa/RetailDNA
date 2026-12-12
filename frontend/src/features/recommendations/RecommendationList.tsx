@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, FlaskConical, SlidersHorizontal, Star, Sparkles } from "lucide-react";
 import type { Recommendation } from "@/types/api";
 import { useT } from "@/i18n";
-import { fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtQty, fmtKg } from "@/utils/format";
+import { fmtMoney, fmtMoneyCompact, fmtNumber, fmtProb, fmtQty, fmtKg } from "@/utils/format";
 import { RiskBadge } from "@/components/RiskBadge";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -91,7 +91,7 @@ function Row({ r, i, showOutlet, showProduct, showRep, compact }: { r: Recommend
         <span className="hidden md:block">
           <PacksMeter packs={r.packs_2m} />
         </span>
-        <span className="hidden text-right text-[12.5px] tabular-nums text-ink-soft md:block">{r.p_pack == null ? "—" : fmtPct(r.p_pack, 0)}</span>
+        <span className="hidden text-right text-[12.5px] tabular-nums text-ink-soft md:block">{r.p_pack == null ? "—" : fmtProb(r.p_pack)}</span>
         <span className="hidden md:block">
           <RiskBadge risk={r.risk} />
         </span>

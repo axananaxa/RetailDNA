@@ -6,6 +6,7 @@ import io
 import pandas as pd
 
 from backend.app.services.builders import plan_row, recommendation
+from ml.recommendations.explain import p_text
 from backend.app.services.overview import new_recs_frame
 from backend.app.services.store import Store
 
@@ -136,7 +137,7 @@ def risk_view(s: Store, kind: str = "do_not_sell", page: int = 1, page_size: int
             rec = recommendation(r)
             if kind == "pack_risk":
                 rec["reason"] = (f"По типу точки ждали бы ~{r['baseline_pred']:.0f} шт/мес, но прогноз ~{r['pred_units']:.1f}: "
-                                 f"партия {int(r['min_pack'])} шт уйдёт за 2 мес лишь с вероятностью {r['p_pack']:.0%}.")
+                                 f"партия {int(r['min_pack'])} шт уходит за 2 мес лишь в {p_text(r['p_pack'])} сценариев.")
             else:
                 rec["reason"] = (f"Ожидается всего ~{r['pred_units']:.1f} шт/мес при минимальной партии {int(r['min_pack'])} шт — "
                                  f"партия пролежит ~{r['min_pack'] / max(r['pred_units'], 0.1):.0f} мес.")

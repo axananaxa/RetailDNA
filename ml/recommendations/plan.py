@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from ml import config
-from ml.recommendations.explain import drivers, reason_new
+from ml.recommendations.explain import drivers, p_text, reason_new
 
 MIN_P_NEW = 0.5
 RECENT_MONTHS = 6
@@ -136,7 +136,7 @@ def build_plan(h, grid: pd.DataFrame, ship_raw: pd.DataFrame, val: pd.DataFrame,
     trap["risk"] = "high"
     trap["reason"] = [
         (f"Не ставить: по типу точки ждали бы ~{r.baseline_pred:.0f} шт/мес, но наш прогноз ~{r.pred_units:.1f} шт/мес — "
-         f"партия {int(r.min_pack)} шт за 2 мес уйдёт лишь с вероятностью {r.p_pack:.0%}.")
+         f"партия {int(r.min_pack)} шт за 2 мес уходит лишь в {p_text(r.p_pack)} сценариев.")
         for r in trap.itertuples()
     ]
 
