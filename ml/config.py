@@ -22,6 +22,9 @@ SUBMISSION = Path(os.environ.get("RETAILDNA_SUBMISSION", ROOT / "submission"))
 ANALYTICS = ROOT / "analytics"
 
 SEED = 42
+# Forecast model: "ensemble" (v1.3: 0.5 LightGBM + 0.5 CatBoost; new outlets -> LightGBM with peer features)
+# or "lgbm" (v1.1/v1.2 production LightGBM, kept as the fallback). Env RETAILDNA_MODEL or run_pipeline --model.
+MODEL_VARIANT = os.environ.get("RETAILDNA_MODEL", "ensemble")
 HIST_START = pd.Timestamp("2025-12-01")
 HIST_END = pd.Timestamp("2026-11-29")  # last day of history
 N_MONTHS = 12

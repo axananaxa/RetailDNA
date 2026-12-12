@@ -6,7 +6,9 @@ Selected approach (see docs/MODEL_EXPLANATION.md):
     (history cut at month M, pair first shipped in M+1, target = mean of
     shipments in M+2..M+3), down-weighted (0.1) because they are pack-granular
     and selection-biased; flag ``is_bt`` lets the trees learn the offset
-  * model: LightGBM (Huber loss), 5 seeds averaged
+  * model: LightGBM (Huber loss), 5 seeds averaged  ["lgbm" variant, the v1.1 fallback]
+  * v1.3 "ensemble" variant (default): 0.5 * LightGBM + 0.5 * CatBoost in log space; pairs at new outlets
+    are predicted by LightGBM with the peer-demand features instead (pre-registered, docs/EXPERIMENTS.md §7)
   * honest evaluation: 5-fold GroupKFold by outlet on val_pairs, out-of-fold
 """
 from __future__ import annotations
@@ -21,10 +23,15 @@ from sklearn.model_selection import GroupKFold
 from ml import config
 from ml.evaluation.metrics import score
 from ml.features.history import build_history
+from ml.features.neighbor_features import NEIGHBOR_FEATURES
 from ml.features.pair_features import CAT_FEATURES, NUM_FEATURES, build_grid_features
 
 MODEL_CATS = ["type", "locality", "group"]
 FEATURES = NUM_FEATURES + MODEL_CATS + ["is_bt"]
+FEATURES_NEW = FEATURES + NEIGHBOR_FEATURES          # new-outlet model (v1.3)
+CAT_SEEDS = 1                                        # CatBoost ~45 s per fit; 1 seed keeps the run < 30 min
+CAT_PARAMS = dict(loss_function="RMSE", depth=6, learning_rate=0.05, iterations=1000, l2_leaf_reg=3.0,
+                  verbose=0, thread_count=4, allow_writing_files=False)
 BT_WEIGHT = 0.1
 N_SEEDS = 5
 PARAMS = dict(objective="huber", alpha=0.9, n_estimators=600, learning_rate=0.03, num_leaves=15,
@@ -57,13 +64,20 @@ def build_backtest(clean: pd.DataFrame, outlets: pd.DataFrame, skus: pd.DataFram
     return bt
 
 
-def _prep(df: pd.DataFrame, cat_levels: dict) -> pd.DataFrame:
+def _prep(df: pd.DataFrame, cat_levels: dict, feats: list[str] = FEATURES) -> pd.DataFrame:
     X = df.copy()
     for c in MODEL_CATS:
         X[c] = pd.Categorical(X[c].astype(str), categories=cat_levels[c])
     if "is_bt" not in X:
         X["is_bt"] = 0
-    return X[FEATURES]
+    return X[feats]
+
+
+def _as_str_cats(X: pd.DataFrame) -> pd.DataFrame:
+    X = X.copy()
+    for c in MODEL_CATS:
+        X[c] = X[c].astype(str)
+    return X
 
 
 @dataclass
@@ -75,15 +89,28 @@ class ForecastResult:
     importance: pd.DataFrame
     contrib_cols: list[str] = field(default_factory=list)
     p_calibration: list[dict] = field(default_factory=list)
-    selected: str = "hybrid_lgbm"
+    selected: str = "hybrid_lgbm"      # "ensemble_v13" for the v1.3 variant
 
 
 class Forecaster:
-    def __init__(self, seeds: int = N_SEEDS, bt_weight: float = BT_WEIGHT):
+    def __init__(self, seeds: int = N_SEEDS, bt_weight: float = BT_WEIGHT, variant: str | None = None):
         self.seeds = seeds
         self.bt_weight = bt_weight
+        self.variant = variant or config.MODEL_VARIANT
+        if self.variant not in ("ensemble", "lgbm"):
+            raise ValueError(f"unknown model variant {self.variant!r}")
         self.models: list[lgb.LGBMRegressor] = []
         self.cat_levels: dict = {}
+
+    @staticmethod
+    def _fit_cat(X: pd.DataFrame, y: np.ndarray, w: np.ndarray) -> list:
+        from catboost import CatBoostRegressor   # only the ensemble variant needs catboost
+        return [CatBoostRegressor(**CAT_PARAMS, random_seed=config.SEED + s).fit(
+            _as_str_cats(X), y, sample_weight=w, cat_features=MODEL_CATS) for s in range(CAT_SEEDS)]
+
+    @staticmethod
+    def _predict_cat(ms, X) -> np.ndarray:
+        return np.mean([m.predict(_as_str_cats(X)) for m in ms], axis=0)
 
     def _fit(self, X: pd.DataFrame, y: np.ndarray, w: np.ndarray) -> list[lgb.LGBMRegressor]:
         ms = []
@@ -140,6 +167,22 @@ class Forecaster:
             p_hyb[te] = self._predict(ms, Xv.iloc[te])
         oof["lgbm_val_only"] = np.expm1(p_val).clip(0)
         oof["hybrid_lgbm"] = np.expm1(p_hyb).clip(0)
+        p_sel, selected = p_hyb, "hybrid_lgbm"
+
+        # --- v1.3: CatBoost on the same rows; LightGBM with peer features for new outlets
+        new_v = (v["is_new"].to_numpy() == 1)
+        if self.variant == "ensemble":
+            Xv_n, Xb_n = _prep(v, levels, FEATURES_NEW), _prep(bt, levels, FEATURES_NEW)
+            p_cat, p_new = np.zeros(len(v)), np.zeros(len(v))
+            for tr, te in folds:
+                Y = np.r_[ly[tr], yb]
+                W = np.r_[np.ones(len(tr)), np.full(len(Xb), self.bt_weight)]
+                p_cat[te] = self._predict_cat(self._fit_cat(pd.concat([Xv.iloc[tr], Xb]), Y, W), Xv.iloc[te])
+                p_new[te] = self._predict(self._fit(pd.concat([Xv_n.iloc[tr], Xb_n]), Y, W), Xv_n.iloc[te])
+            oof["catboost"] = np.expm1(p_cat).clip(0)
+            p_sel = np.where(new_v, p_new, 0.5 * p_hyb + 0.5 * p_cat)
+            selected = "ensemble_v13"
+            oof[selected] = np.expm1(p_sel).clip(0)
 
         comparison = []
         meta = MODEL_DESCRIPTIONS
@@ -155,7 +198,7 @@ class Forecaster:
             oof_df.loc[oof_df.index[te], "fold"] = i
 
         # residual distributions per group (OOF, log space)
-        res = ly - p_hyb
+        res = ly - p_sel
         residuals = {g: res[(v["group"].astype(str) == g).to_numpy()] for g in v["group"].astype(str).unique()}
         residuals["__all__"] = res
 
@@ -166,7 +209,7 @@ class Forecaster:
         for tr, te in folds:
             for i in te:
                 r = res[tr][grp[tr] == grp[i]]
-                p_oof[i] = np.mean(p_hyb[i] + r >= thr[i])
+                p_oof[i] = np.mean(p_sel[i] + r >= thr[i])
         succ = (2 * v["y"].to_numpy() >= v["min_pack"].to_numpy()).astype(float)
         bins = [0, 0.2, 0.4, 0.6, 0.8, 1.0001]
         cal = []
@@ -189,6 +232,12 @@ class Forecaster:
         g["is_bt"] = 0
         Xg = _prep(g, levels)
         g["pred_log"] = self._predict(self.models, Xg)
+        g["pred_log_lgbm"] = g["pred_log"]
+        if self.variant == "ensemble":
+            p_cat_g = self._predict_cat(self._fit_cat(X, Y, W), Xg)
+            Xg_n = _prep(g, levels, FEATURES_NEW)
+            p_new_g = self._predict(self._fit(pd.concat([Xv_n, Xb_n]), Y, W), Xg_n)
+            g["pred_log"] = np.where(g["is_new"].to_numpy() == 1, p_new_g, 0.5 * g["pred_log"] + 0.5 * p_cat_g)
         g["pred_units"] = np.expm1(g["pred_log"]).clip(0)
         contrib = np.mean([m.predict(Xg, pred_contrib=True) for m in self.models], axis=0)
         contrib_cols = []
@@ -204,7 +253,7 @@ class Forecaster:
         imp["importance"] = imp["importance"] / imp["importance"].sum()
 
         r = ForecastResult(oof=oof_df, comparison=comparison, grid=g, residuals=residuals,
-                           importance=imp, contrib_cols=contrib_cols, p_calibration=cal)
+                           importance=imp, contrib_cols=contrib_cols, p_calibration=cal, selected=selected)
         r.brier = brier
         r.brier_const = brier_const
         return r
@@ -218,5 +267,7 @@ MODEL_DESCRIPTIONS = {
     "matrix_factorization": {"label": "Матричная факторизация", "description": "Низкоранговое дозаполнение матрицы «точка × товар» (soft-impute, ранг 6)."},
     "past_introductions": {"label": "Прошлые постановки", "description": "Как шли новые постановки этого товара в точки того же типа за год (месяцы 2–3 после завоза)."},
     "lgbm_val_only": {"label": "LightGBM на val_pairs", "description": "Градиентный бустинг на всех признаках, обучен только на размеченных парах."},
-    "hybrid_lgbm": {"label": "Гибрид: LightGBM + бэктест постановок", "description": "LightGBM на val_pairs и исторических постановках (вес 0,1, без утечки), 5 сидов. Выбран как итоговый."},
+    "hybrid_lgbm": {"label": "Гибрид: LightGBM + бэктест постановок", "description": "LightGBM на val_pairs и исторических постановках (вес 0,1, без утечки), 5 сидов. Итоговая модель v1.1–v1.2, резервная с v1.3."},
+    "catboost": {"label": "CatBoost + бэктест постановок", "description": "CatBoost на тех же строках и признаках (RMSE, глубина 6, 1000 деревьев), 1 сид."},
+    "ensemble_v13": {"label": "Ансамбль v1.3", "description": "0,5 LightGBM + 0,5 CatBoost (в логарифмах); пары в новых точках — LightGBM с признаками спроса у похожих точек. Выбран как итоговый."},
 }

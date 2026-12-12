@@ -1,4 +1,4 @@
-"""EXPERIMENT (v1.2), not used by the production pipeline — see docs/EXPERIMENTS.md §6 (negative result).
+"""Peer-demand features (v1.2 experiment, used in production since v1.3 for new outlets — docs/EXPERIMENTS.md §6–7).
 
 Peer-demand features: how outlets similar by district, format and scale buy a product group / SKU.
 

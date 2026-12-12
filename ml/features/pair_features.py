@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ml.features.history import History
+from ml.features.neighbor_features import NEIGHBOR_FEATURES, NEIGHBOR_LABELS, neighbor_features
 
 CAT_FEATURES = ["type", "locality", "district", "sku_id", "group"]
 
@@ -193,6 +194,8 @@ def build_grid_features(h: History, knn_k: int = 30, mf_rank: int = 6) -> pd.Dat
     stk = p[["outlet_id", "sku_id", "n_ship", "q"]].rename(columns={"q": "q_hist"})
     grid = grid.merge(stk, on=["outlet_id", "sku_id"], how="left")
     grid["stocked"] = grid["n_ship"].fillna(0) > 0
+    # peer demand (district x type, type x area): used by the new-outlet model (v1.3)
+    grid = grid.merge(neighbor_features(h), on=["outlet_id", "sku_id"], how="left")
     for c in ["type", "locality", "district", "sku_id", "group"]:
         grid[c] = grid[c].astype("category")
     return grid
@@ -212,3 +215,4 @@ FEATURE_LABELS.update({
     "oe_n": "Число товаров в истории точки",
     "skuloc_lq": "Продажи товара в этом типе местности",
 })
+FEATURE_LABELS.update(NEIGHBOR_LABELS)

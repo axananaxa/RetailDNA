@@ -6,7 +6,7 @@ Same folds, same 5 seeds as production; paired outlet bootstrap for every compar
 import os
 os.environ.setdefault("EXP_CACHE", "cache_nb.pkl")
 from harness import *
-from neighbor_features import NEIGHBOR_FEATURES
+from ml.features.neighbor_features import NEIGHBOR_FEATURES
 
 og = v["outlet_id"].astype(str).to_numpy(); uo = np.unique(og)
 idx = {o: np.where(og == o)[0] for o in uo}

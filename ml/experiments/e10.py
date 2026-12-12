@@ -7,7 +7,7 @@ import os, sys
 os.environ.setdefault("EXP_CACHE", "cache_nb.pkl")
 import harness as H
 from harness import *
-from neighbor_features import NEIGHBOR_FEATURES
+from ml.features.neighbor_features import NEIGHBOR_FEATURES
 feats_new = F.FEATURES + NEIGHBOR_FEATURES
 uo = np.unique(v["outlet_id"].astype(str))
 for split in (1, 2, 3):

@@ -4,6 +4,7 @@ Usage:
     python run_pipeline.py                      # data folder from ml/config.py (DATA)
     python run_pipeline.py --data path/to/data  # override data folder
     python run_pipeline.py --fast               # 2 seeds, no stability check (dev)
+    python run_pipeline.py --model lgbm         # fallback: v1.1 production LightGBM only
 """
 import argparse
 import sys
@@ -20,7 +21,11 @@ def main() -> None:
     ap.add_argument("--artifacts", type=Path, default=None)
     ap.add_argument("--submission", type=Path, default=None)
     ap.add_argument("--fast", action="store_true", help="fewer seeds, skip stability check")
+    ap.add_argument("--model", choices=["ensemble", "lgbm"], default=None,
+                    help="ensemble (default, v1.3) or lgbm (fallback, v1.1 production model)")
     a = ap.parse_args()
+    if a.model:
+        config.MODEL_VARIANT = a.model
     if a.data:
         config.set_data_dir(a.data)
     from ml.pipeline import run

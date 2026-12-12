@@ -128,7 +128,7 @@ def run(data_dir: Path | None = None, out_artifacts: Path | None = None, out_sub
     oof_grid = grid[["outlet_id", "sku_id", "stocked", "is_key_account", "q_hist", "n_ship", "months_active"]].copy()
     vv = oof.merge(oof_grid, on=["outlet_id", "sku_id"], how="left", suffixes=("", "_g"))
     vv["sku_id"] = vv["sku_id"].astype(str)
-    vv["pot_oof"] = vv["pred_hybrid_lgbm"]
+    vv["pot_oof"] = vv[f"pred_{res.selected}"]
     k_cmp = []
     th_all = {}
     for k in (3, 4, 5, 6):
@@ -170,7 +170,7 @@ def run(data_dir: Path | None = None, out_artifacts: Path | None = None, out_sub
             "changed_share_stocked": round(float((jump[nk["stocked"]] > 0).mean()), 4),
             "changed_share_not_stocked": round(float((jump[~nk["stocked"]] > 0).mean()), 4),
             "outlets_changed_any": int(nk.loc[jump > 0, "outlet_id"].nunique()),
-            "val_logmae_without_last_month": score(r2.oof["pred_hybrid_lgbm"], r2.oof["y"])["logmae"],
+            "val_logmae_without_last_month": score(r2.oof[f"pred_{r2.selected}"], r2.oof["y"])["logmae"],
         }
         log(f"stability: {stability}", t0)
 
@@ -248,7 +248,7 @@ def write_analytics(report: dict, raw, clean) -> None:
 
 def build_model_report(res, vv, raw, h, grid, k_cmp, best_k, s2_type, stability, crep, stale_val, util, cand):
     oof = res.oof
-    sel = "hybrid_lgbm"
+    sel = res.selected
     oof["segment_age"] = np.where(oof["is_new"] == 1, "новые точки (открылись сен–ноя 2026)", "давно работающие")
     oof["group_hist"] = np.where(oof["n_group_stocked"] > 0, "точка уже берёт товары группы", "группа для точки новая")
     cols = {"model": f"pred_{sel}", "baseline": "pred_baseline"}
@@ -325,7 +325,7 @@ def build_model_report(res, vv, raw, h, grid, k_cmp, best_k, s2_type, stability,
     succ_rate = float(oof["success"].mean())
     notes = [
         f"Итоговая модель: {m['label']}. LogMAE {m['logmae']:.3f} (ошибка в {m['ratio_x']:.2f} раза) против {b['logmae']:.3f} у бейзлайна.",
-        "Лучше всего прогнозируются импульсные товары и снеки; хуже всего — корма для животных: в 2/3 проверочных пар точка не берёт ни одного корма, и в истории нет сигнала, есть ли рядом владельцы животных.",
+        "Лучше всего прогнозируются импульсные товары и снеки; хуже всего — корма для животных: в 68% проверочных пар точка не берёт корма регулярно (в 37% — ни разу), и в истории нет сигнала, есть ли рядом владельцы животных.",
         "Похожесть точек (KNN) сама по себе слабее, чем простое правило «тип точки × масштаб точки»: профиль закупок отражает выбор ТП, а не только спрос.",
         "Модель систематически занижает очень большие продажи и завышает очень маленькие (регрессия к среднему): для пар с фактом < 2,5 шт/мес прогноз завышен.",
         f"Только {succ_rate:.0%} проверочных постановок продали бы минимальную партию за 2 месяца — поэтому рекомендации отбираются по ожидаемой пользе с учётом штрафа, а не по прогнозу штук.",

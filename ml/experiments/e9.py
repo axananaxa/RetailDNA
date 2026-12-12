@@ -1,6 +1,7 @@
 """v1.2: S2 and S3 comparison of a candidate OOF forecast (from e8.pkl) against the reference.
 
 Run after e8: EXP_CACHE=cache_nb.pkl python ml/experiments/e9.py nb_all ens_nb
+(after e11: E9_PKL=e11.pkl E9_REF=lgb ... e9.py cat ens route_new)
 S3: production strategy (EV > 0, p >= 0.5, top-15 per rep) with each model's own OOF residual scenarios.
 S2: categories k=6 from per-SKU quantiles of each model's val OOF; LOO median proxy (same procedure for both).
 """
@@ -8,7 +9,8 @@ import os, sys
 os.environ.setdefault("EXP_CACHE", "cache_nb.pkl")
 from harness import *
 from ml.segmentation import categories as seg
-R = pickle.load(open("e8.pkl", "rb"))
+R = pickle.load(open(os.environ.get("E9_PKL", "e8.pkl"), "rb"))
+REF = os.environ.get("E9_REF", "ref")
 price = v["price_kzt"].to_numpy(float); mp = v["min_pack"].to_numpy(float); y = v["y"].to_numpy()
 rep_id = v["outlet_id"].map(raw.outlets.set_index("outlet_id")["rep_id"]).astype(str).to_numpy()
 succ = 2 * y >= mp
@@ -33,8 +35,8 @@ def s2(pl, k=6):
     vv["c"] = seg.assign(vv, vv["pu"], seg.thresholds(vv, "pu", k), k)
     return seg.s2_proxy(vv, "c")
 
-base = s3(R["ref"])
-print(f"{'ref':10s} S1={np.mean(np.abs(R['ref']-ly)):.4f} S3 U1={base[0]:.2f}M U2={base[1]:.2f}M success={base[2]:.3f} S2proxy(k6)={s2(R['ref']):.4f}")
+base = s3(R[REF])
+print(f"{REF:10s} S1={np.mean(np.abs(R[REF]-ly)):.4f} S3 U1={base[0]:.2f}M U2={base[1]:.2f}M success={base[2]:.3f} S2proxy(k6)={s2(R[REF]):.4f}")
 for key in sys.argv[1:]:
     r = s3(R[key])
     print(f"{key:10s} S1={np.mean(np.abs(R[key]-ly)):.4f} S3 U1={r[0]:.2f}M U2={r[1]:.2f}M success={r[2]:.3f} "
