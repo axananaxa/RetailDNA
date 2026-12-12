@@ -9,7 +9,7 @@ import os
 os.makedirs(config.ARTIFACTS / 'experiments', exist_ok=True)
 os.chdir(config.ARTIFACTS / 'experiments')  # .npy/.pkl outputs land here
 
-C = pickle.load(open(str(__import__("ml.config", fromlist=["x"]).ARTIFACTS / "experiments" / "cache.pkl"),"rb"))
+C = pickle.load(open(config.ARTIFACTS / "experiments" / os.environ.get("EXP_CACHE", "cache.pkl"), "rb"))
 raw, grid, bt = C["raw"], C["grid"], C["bt"]
 levels = {c: sorted(set(grid[c].astype(str)) | set(bt[c].astype(str))) for c in F.MODEL_CATS}
 v = raw.val.merge(grid, on=["outlet_id","sku_id"], how="left").rename(columns={"units_per_month":"y"})
