@@ -6,7 +6,7 @@ ml/                         вся аналитика и ML (Python-пакет)
   config.py                 DATA — единственное место, где задаётся папка с данными; SEED, даты
   preprocessing/            load.py (чтение CSV), clean.py (дубли, ошибки количества, возвраты)
   features/                 history.py (история до месяца-среза), pair_features.py (признаки 3000×40 пар)
-  models/                   baseline.py (официальный бейзлайн 1:1), forecaster.py (ансамбль v1.3 LightGBM + CatBoost, резерв — LightGBM-гибрид; OOF)
+  models/                   baseline.py (официальный бейзлайн 1:1), forecaster.py (ансамбль v1.3 LightGBM + CatBoost, резерв — LightGBM-гибрид; OOF), parallel.py (обучение CatBoost в процессах по ресурсам машины, v1.4)
   segmentation/             categories.py (категории A…F + KA по товару, выбор k, описания)
   recommendations/          risk.py (P(продать партию), диапазон, ожидаемая польза),
                             explain.py (человеческие объяснения из SHAP), plan.py (current/new/do_not_sell/verify)

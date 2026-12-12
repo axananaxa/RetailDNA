@@ -8,7 +8,7 @@ Read `xcelerate-metrix-case/case.md` (source of truth) and `docs/ARCHITECTURE.md
 
 ```powershell
 python -m venv .venv; .venv\Scripts\python.exe -m pip install -r requirements.txt   # once
-.venv\Scripts\python.exe run_pipeline.py            # artifacts/ + submission/ (17-26 min, limit 30); --fast for dev; --model lgbm = v1.1 fallback (7-10 min)
+.venv\Scripts\python.exe run_pipeline.py            # artifacts/ + submission/ (8-19 min, limit 30); --fast for dev; --model lgbm = v1.1 fallback (~6 min)
 .venv\Scripts\python.exe run_pipeline.py --data D:\other\data   # other data folder
 .venv\Scripts\python.exe -m pytest -q               # API contract + submission rule tests (need artifacts)
 .venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000

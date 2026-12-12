@@ -112,7 +112,7 @@ def run(data_dir: Path | None = None, out_artifacts: Path | None = None, out_sub
     fc = Forecaster(seeds=2 if fast else 5)
     res = fc.fit_predict(raw.val, grid, bt, base_val)
     grid = res.grid
-    log("forecaster trained (OOF + final)", t0)
+    log(f"forecaster trained (OOF + final); CatBoost processes: {fc.parallel_plan or 'n/a'}", t0)
     for c in res.comparison:
         print(f"   {c['name']:24s} logMAE={c['logmae']:.4f} ratio={c['ratio_x']:.3f} WAPE={c['wape']:.3f} "
               f"±30%={c['within30']:.3f} pred/act={c['pred_actual']:.3f}")
@@ -151,7 +151,7 @@ def run(data_dir: Path | None = None, out_artifacts: Path | None = None, out_sub
         g2.attrs.pop("item_sim", None)
         g2["baseline_pred"] = 0.0
         bt2 = build_backtest(clean[clean["month"] <= "2026-10"], raw.outlets, raw.skus)
-        r2 = Forecaster(seeds=2).fit_predict(raw.val, g2, bt2, base_val)
+        r2 = Forecaster(seeds=2, contributions=False).fit_predict(raw.val, g2, bt2, base_val)   # explanations unused here
         g2 = r2.grid
         g2["potential"] = seg.potential_estimate(g2)
         th2 = seg.thresholds(g2, "pred_units", best_k)

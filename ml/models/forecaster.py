@@ -10,6 +10,10 @@ Selected approach (see docs/MODEL_EXPLANATION.md):
   * v1.3 "ensemble" variant (default): 0.5 * LightGBM + 0.5 * CatBoost in log space; pairs at new outlets
     are predicted by LightGBM with the peer-demand features instead (pre-registered, docs/EXPERIMENTS.md §7)
   * honest evaluation: 5-fold GroupKFold by outlet on val_pairs, out-of-fold
+  * v1.4: the 6 CatBoost fits (5 OOF folds + final) run in parallel processes, sized to the machine's CPU / RAM
+    (ml/models/parallel.py); predictions are bitwise identical to sequential fitting
+  * research hooks (all off by default = production v1.3): extra feature columns, extra training rows with their own
+    weight (fixed or chosen by nested CV inside each outer training fold), custom folds / seed, OOF-only mode
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from ml.evaluation.metrics import score
 from ml.features.history import build_history
 from ml.features.neighbor_features import NEIGHBOR_FEATURES
 from ml.features.pair_features import CAT_FEATURES, NUM_FEATURES, build_grid_features
+from ml.models.parallel import run_tasks, usable_cpus
 
 MODEL_CATS = ["type", "locality", "group"]
 FEATURES = NUM_FEATURES + MODEL_CATS + ["is_bt"]
@@ -32,7 +37,9 @@ FEATURES_NEW = FEATURES + NEIGHBOR_FEATURES          # new-outlet model (v1.3)
 CAT_SEEDS = 1                                        # CatBoost ~45 s per fit; 1 seed keeps the run < 30 min
 CAT_PARAMS = dict(loss_function="RMSE", depth=6, learning_rate=0.05, iterations=1000, l2_leaf_reg=3.0,
                   verbose=0, thread_count=4, allow_writing_files=False)
+CAT_RAM_GB = 0.75                                    # measured peak ~0.5 GB per worker (fit + grid predict), with margin
 BT_WEIGHT = 0.1
+EXTRA_WEIGHT_GRID = (0.0, 0.02, 0.05, 0.1)           # nested-CV candidates for extra (masked-pair) rows
 N_SEEDS = 5
 PARAMS = dict(objective="huber", alpha=0.9, n_estimators=600, learning_rate=0.03, num_leaves=15,
               min_child_samples=20, subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
@@ -80,6 +87,14 @@ def _as_str_cats(X: pd.DataFrame) -> pd.DataFrame:
     return X
 
 
+def _cat_fit_predict(X: pd.DataFrame, y: np.ndarray, w: np.ndarray, X_pred: pd.DataFrame, seed0: int) -> np.ndarray:
+    """One CatBoost ensemble member set (CAT_SEEDS seeds) fitted and applied; top-level so worker processes can run it."""
+    from catboost import CatBoostRegressor   # only the ensemble variant needs catboost
+    ms = [CatBoostRegressor(**CAT_PARAMS, random_seed=seed0 + s).fit(_as_str_cats(X), y, sample_weight=w,
+                                                                       cat_features=MODEL_CATS) for s in range(CAT_SEEDS)]
+    return np.mean([m.predict(_as_str_cats(X_pred)) for m in ms], axis=0)
+
+
 @dataclass
 class ForecastResult:
     oof: pd.DataFrame                    # val pairs with OOF predictions of all candidate models
@@ -93,7 +108,10 @@ class ForecastResult:
 
 
 class Forecaster:
-    def __init__(self, seeds: int = N_SEEDS, bt_weight: float = BT_WEIGHT, variant: str | None = None):
+    def __init__(self, seeds: int = N_SEEDS, bt_weight: float = BT_WEIGHT, variant: str | None = None,
+                 extra_features: list[str] | None = None, extra_rows: pd.DataFrame | None = None,
+                 extra_weight: float | str = 0.0, folds: list | None = None, seed0: int | None = None,
+                 oof_only: bool = False, contributions: bool = True):
         self.seeds = seeds
         self.bt_weight = bt_weight
         self.variant = variant or config.MODEL_VARIANT
@@ -101,21 +119,19 @@ class Forecaster:
             raise ValueError(f"unknown model variant {self.variant!r}")
         self.models: list[lgb.LGBMRegressor] = []
         self.cat_levels: dict = {}
+        add = list(extra_features or []) + (["is_mask"] if extra_rows is not None else [])
+        self.feats, self.feats_new = FEATURES + add, FEATURES_NEW + add
+        self.extra_rows, self.extra_weight = extra_rows, extra_weight      # extra_rows: features + "y" (units/month)
+        self.folds, self.seed0, self.oof_only = folds, seed0, oof_only
+        self.contributions = contributions        # per-pair feature contributions (explanations); off where unused
+        self.extra_weights_chosen: list[float] = []
+        self.parallel_plan: dict = {}
 
-    @staticmethod
-    def _fit_cat(X: pd.DataFrame, y: np.ndarray, w: np.ndarray) -> list:
-        from catboost import CatBoostRegressor   # only the ensemble variant needs catboost
-        return [CatBoostRegressor(**CAT_PARAMS, random_seed=config.SEED + s).fit(
-            _as_str_cats(X), y, sample_weight=w, cat_features=MODEL_CATS) for s in range(CAT_SEEDS)]
-
-    @staticmethod
-    def _predict_cat(ms, X) -> np.ndarray:
-        return np.mean([m.predict(_as_str_cats(X)) for m in ms], axis=0)
-
-    def _fit(self, X: pd.DataFrame, y: np.ndarray, w: np.ndarray) -> list[lgb.LGBMRegressor]:
+    def _fit(self, X: pd.DataFrame, y: np.ndarray, w: np.ndarray, seeds: int | None = None) -> list[lgb.LGBMRegressor]:
         ms = []
-        for s in range(self.seeds):
-            m = lgb.LGBMRegressor(**PARAMS, random_state=config.SEED + s)
+        s0 = config.SEED if self.seed0 is None else self.seed0
+        for s in range(self.seeds if seeds is None else seeds):
+            m = lgb.LGBMRegressor(**PARAMS, random_state=s0 + s)
             m.fit(X, y, sample_weight=w)
             ms.append(m)
         return ms
@@ -130,11 +146,48 @@ class Forecaster:
         self.cat_levels = levels
         v = val.merge(grid, on=["outlet_id", "sku_id"], how="left").rename(columns={"units_per_month": "y"})
         v["is_bt"] = 0
+        ex = self.extra_rows is not None
+        if ex:                                       # source flag for the extra (masked-pair) rows
+            v["is_mask"] = 0
+            bt = bt.assign(is_mask=0)
+            grid = grid.assign(is_mask=0)
+            E = self.extra_rows.assign(is_bt=0, is_mask=1)
         ly = np.log1p(v["y"].to_numpy())
-        Xv = _prep(v, levels)
-        Xb = _prep(bt, levels)
+        Xv = _prep(v, levels, self.feats)
+        Xb = _prep(bt, levels, self.feats)
         yb = np.log1p(bt["y"].to_numpy())
-        folds = list(GroupKFold(n_splits=5).split(v, ly, groups=v["outlet_id"]))
+        Xe = _prep(E, levels, self.feats) if ex else None
+        ye = np.log1p(E["y"].to_numpy()) if ex else None
+        folds = self.folds or list(GroupKFold(n_splits=5).split(v, ly, groups=v["outlet_id"]))
+        outl = v["outlet_id"].astype(str).to_numpy()
+
+        def rows(tr, w_extra, Xv_=Xv, Xb_=Xb, Xe_=Xe):
+            """Training rows of one fit: val rows tr (weight 1) + backtest (bt_weight) + extra rows (w_extra)."""
+            X, Y = [Xv_.iloc[tr], Xb_], [ly[tr], yb]
+            W = [np.ones(len(tr)), np.full(len(Xb_), self.bt_weight)]
+            if ex and w_extra > 0:
+                X.append(Xe_); Y.append(ye); W.append(np.full(len(ye), w_extra))
+            return pd.concat(X), np.concatenate(Y), np.concatenate(W)
+
+        def extra_w(tr):
+            """Weight of the extra rows for a fit on val rows tr: fixed, or nested CV on tr only (LightGBM, 1 seed)."""
+            if not ex:
+                return 0.0
+            if self.extra_weight != "nested":
+                return float(self.extra_weight)
+            inner = list(GroupKFold(n_splits=4).split(tr, groups=outl[tr]))
+            best = None
+            for w in EXTRA_WEIGHT_GRID:
+                err = 0.0
+                for a, b in inner:
+                    X, Y, W = rows(tr[a], w)
+                    err += np.abs(self._predict(self._fit(X, Y, W, seeds=1), Xv.iloc[tr[b]]) - ly[tr[b]]).sum()
+                if best is None or err < best[0]:
+                    best = (err, w)
+            return best[1]
+
+        w_fold = [extra_w(tr) for tr, _ in folds]
+        self.extra_weights_chosen = list(w_fold)
 
         oof = {"baseline": baseline_pred}
         # --- simple honest alternatives (all OOF with a fold-fitted log shift)
@@ -157,13 +210,10 @@ class Forecaster:
 
         # --- LightGBM on val only, and the hybrid with backtest rows
         p_val, p_hyb = np.zeros(len(v)), np.zeros(len(v))
-        for tr, te in folds:
+        for (tr, te), wf in zip(folds, w_fold):
             ms = self._fit(Xv.iloc[tr], ly[tr], np.ones(len(tr)))
             p_val[te] = self._predict(ms, Xv.iloc[te])
-            X = pd.concat([Xv.iloc[tr], Xb])
-            Y = np.r_[ly[tr], yb]
-            W = np.r_[np.ones(len(tr)), np.full(len(Xb), self.bt_weight)]
-            ms = self._fit(X, Y, W)
+            ms = self._fit(*rows(tr, wf))
             p_hyb[te] = self._predict(ms, Xv.iloc[te])
         oof["lgbm_val_only"] = np.expm1(p_val).clip(0)
         oof["hybrid_lgbm"] = np.expm1(p_hyb).clip(0)
@@ -171,14 +221,24 @@ class Forecaster:
 
         # --- v1.3: CatBoost on the same rows; LightGBM with peer features for new outlets
         new_v = (v["is_new"].to_numpy() == 1)
+        s0 = config.SEED if self.seed0 is None else self.seed0
+        g = None if self.oof_only else grid.copy()
+        if g is not None:
+            g["is_bt"] = 0
+            Xg = _prep(g, levels, self.feats)
+        w_final = None if self.oof_only else extra_w(np.arange(len(v)))
         if self.variant == "ensemble":
-            Xv_n, Xb_n = _prep(v, levels, FEATURES_NEW), _prep(bt, levels, FEATURES_NEW)
+            Xv_n, Xb_n = _prep(v, levels, self.feats_new), _prep(bt, levels, self.feats_new)
+            Xe_n = _prep(E, levels, self.feats_new) if ex else None
+            # all CatBoost fits (OOF folds + final) are independent -> worker processes; identical predictions
+            tasks = [(*rows(tr, wf), Xv.iloc[te], s0) for (tr, te), wf in zip(folds, w_fold)]
+            if g is not None:
+                tasks.append((*rows(np.arange(len(v)), w_final), Xg, s0))
+            cat_out, self.parallel_plan = run_tasks(_cat_fit_predict, tasks, CAT_PARAMS["thread_count"], CAT_RAM_GB)
             p_cat, p_new = np.zeros(len(v)), np.zeros(len(v))
-            for tr, te in folds:
-                Y = np.r_[ly[tr], yb]
-                W = np.r_[np.ones(len(tr)), np.full(len(Xb), self.bt_weight)]
-                p_cat[te] = self._predict_cat(self._fit_cat(pd.concat([Xv.iloc[tr], Xb]), Y, W), Xv.iloc[te])
-                p_new[te] = self._predict(self._fit(pd.concat([Xv_n.iloc[tr], Xb_n]), Y, W), Xv_n.iloc[te])
+            for i, ((tr, te), wf) in enumerate(zip(folds, w_fold)):
+                p_cat[te] = cat_out[i]
+                p_new[te] = self._predict(self._fit(*rows(tr, wf, Xv_n, Xb_n, Xe_n)), Xv_n.iloc[te])
             oof["catboost"] = np.expm1(p_cat).clip(0)
             p_sel = np.where(new_v, p_new, 0.5 * p_hyb + 0.5 * p_cat)
             selected = "ensemble_v13"
@@ -222,34 +282,36 @@ class Forecaster:
         brier_const = float(np.mean((succ.mean() - succ) ** 2))
         oof_df["p_pack_oof"] = p_oof
         oof_df["success"] = succ
+        if self.oof_only:
+            r = ForecastResult(oof=oof_df, comparison=comparison, grid=None, residuals=residuals,
+                               importance=pd.DataFrame(), p_calibration=cal, selected=selected)
+            r.brier, r.brier_const = brier, brier_const
+            return r
 
         # --- final fit on all labelled rows + backtest, predict the whole grid
-        X = pd.concat([Xv, Xb])
-        Y = np.r_[ly, yb]
-        W = np.r_[np.ones(len(Xv)), np.full(len(Xb), self.bt_weight)]
-        self.models = self._fit(X, Y, W)
-        g = grid.copy()
-        g["is_bt"] = 0
-        Xg = _prep(g, levels)
+        allv = np.arange(len(v))
+        self.models = self._fit(*rows(allv, w_final))
         g["pred_log"] = self._predict(self.models, Xg)
         g["pred_log_lgbm"] = g["pred_log"]
         if self.variant == "ensemble":
-            p_cat_g = self._predict_cat(self._fit_cat(X, Y, W), Xg)
-            Xg_n = _prep(g, levels, FEATURES_NEW)
-            p_new_g = self._predict(self._fit(pd.concat([Xv_n, Xb_n]), Y, W), Xg_n)
+            p_cat_g = cat_out[-1]
+            Xg_n = _prep(g, levels, self.feats_new)
+            p_new_g = self._predict(self._fit(*rows(allv, w_final, Xv_n, Xb_n, Xe_n)), Xg_n)
             g["pred_log"] = np.where(g["is_new"].to_numpy() == 1, p_new_g, 0.5 * g["pred_log"] + 0.5 * p_cat_g)
         g["pred_units"] = np.expm1(g["pred_log"]).clip(0)
-        contrib = np.mean([m.predict(Xg, pred_contrib=True) for m in self.models], axis=0)
         contrib_cols = []
-        for j, f in enumerate(FEATURES):
-            if f == "is_bt":
-                continue
-            g[f"c_{f}"] = contrib[:, j].astype("float32")
-            contrib_cols.append(f"c_{f}")
-        g["c_bias"] = contrib[:, -1]
-        imp = pd.DataFrame({"feature": FEATURES,
+        if self.contributions:
+            # SHAP values are computed row by row: identical for any thread count (verified), so use every CPU
+            contrib = np.mean([m.predict(Xg, pred_contrib=True, num_threads=usable_cpus()) for m in self.models], axis=0)
+            for j, f in enumerate(self.feats):
+                if f in ("is_bt", "is_mask"):
+                    continue
+                g[f"c_{f}"] = contrib[:, j].astype("float32")
+                contrib_cols.append(f"c_{f}")
+            g["c_bias"] = contrib[:, -1]
+        imp = pd.DataFrame({"feature": self.feats,
                             "importance": np.mean([m.booster_.feature_importance("gain") for m in self.models], axis=0)})
-        imp = imp[imp["feature"] != "is_bt"].sort_values("importance", ascending=False)
+        imp = imp[~imp["feature"].isin(["is_bt", "is_mask"])].sort_values("importance", ascending=False)
         imp["importance"] = imp["importance"] / imp["importance"].sum()
 
         r = ForecastResult(oof=oof_df, comparison=comparison, grid=g, residuals=residuals,
