@@ -465,7 +465,8 @@ export default function ForecastPage() {
     [products.data],
   );
 
-  const f = forecast.data;
+  // Show a forecast only if it belongs to the selected pair (defensive: never render another pair's numbers).
+  const f = forecast.data && forecast.data.outlet?.outlet_id === outletId && forecast.data.product?.sku_id === skuId ? forecast.data : undefined;
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -508,7 +509,7 @@ export default function ForecastPage() {
           </div>
           <Steps outletChosen={!!outletId} productChosen={!!skuId} />
         </Card>
-      ) : forecast.isLoading ? (
+      ) : forecast.isLoading || (forecast.isFetching && !f) ? (
         <div className="space-y-4">
           <Skeleton className="h-[72px] rounded-xl" />
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_1fr]">

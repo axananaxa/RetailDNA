@@ -68,7 +68,7 @@ function ActionTile({
   );
 }
 
-function ActionPlan({ k, loading, month }: { k: OverviewKpis | undefined; loading: boolean; month?: string }) {
+function ActionPlan({ k, loading, month, forecast }: { k: OverviewKpis | undefined; loading: boolean; month?: string; forecast?: string }) {
   const t = useT();
   return (
     <Card>
@@ -128,7 +128,8 @@ function ActionPlan({ k, loading, month }: { k: OverviewKpis | undefined; loadin
             />
           </div>
         )}
-        <p className="mt-3 text-[12.5px] text-ink-muted">{t("overview.planNote")}</p>
+        {month && forecast && <p className="mt-3 text-[12.5px] leading-[18px] text-ink-soft">{t("overview.planPeriods", { placement: month, forecast })}</p>}
+        <p className="mt-1.5 text-[12.5px] leading-[18px] text-ink-muted">{t("overview.planNote")}</p>
       </CardBody>
     </Card>
   );
@@ -371,7 +372,7 @@ export default function OverviewPage() {
         />
       </div>
 
-      <ActionPlan k={k} loading={isLoading} month={periods.placement || undefined} />
+      <ActionPlan k={k} loading={isLoading} month={periods.placement || undefined} forecast={periods.forecast || undefined} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <MetricTrendCard

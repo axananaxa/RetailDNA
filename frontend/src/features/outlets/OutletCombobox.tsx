@@ -45,7 +45,7 @@ export function OutletCombobox({
     if (value !== undefined) setText(value);
   }, [value]);
 
-  const { data, isFetching, isError } = useQuery({
+  const { data, isFetching, isError, isPlaceholderData } = useQuery({
     queryKey: ["outlet-search", q],
     queryFn: ({ signal }) => api.outlets({ search: q, page_size: 8, sort: "amount_month", order: "desc" }, signal),
     enabled: open && q.length > 0,
@@ -53,6 +53,10 @@ export function OutletCombobox({
     placeholderData: keepPreviousData,
   });
   const items = q.length > 0 ? (data?.items ?? []) : [];
+  // Results are "current" only when they were fetched for exactly what the user typed.
+  const resultsCurrent = q.length > 0 && q === text.trim() && !isPlaceholderData && !isFetching;
+  // Enter pressed before current results arrived: resolve it once they do (never pick a stale option).
+  const pendingEnter = useRef(false);
 
   useEffect(() => setActive(0), [q]);
 
@@ -70,6 +74,15 @@ export function OutletCombobox({
     setText(clearOnSelect ? "" : o.outlet_id);
   };
 
+  useEffect(() => {
+    if (!pendingEnter.current || !resultsCurrent) return;
+    pendingEnter.current = false;
+    const exact = items.find((o) => o.outlet_id.toLowerCase() === text.trim().toLowerCase());
+    const pick = exact ?? items[0];
+    if (pick) choose(pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultsCurrent, items]);
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -80,6 +93,11 @@ export function OutletCombobox({
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
+      if (!resultsCurrent) {
+        pendingEnter.current = true;
+        setOpen(true);
+        return;
+      }
       const exact = items.find((o) => o.outlet_id.toLowerCase() === text.trim().toLowerCase());
       const pick = exact ?? items[active];
       if (pick) choose(pick);

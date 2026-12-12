@@ -23,6 +23,7 @@ import { fmtKg, fmtMoneyCompact, fmtNumber, fmtUnits } from "@/utils/format";
 import { arr, RISK_ORDER, sortBy, uniq } from "@/utils/data";
 import type { PlanRow, Recommendation, RepRow } from "@/types/api";
 import { dlGroup, dlType } from "@/i18n/data";
+import { usePeriods } from "@/hooks/usePeriods";
 
 type Tab = "new" | "current" | "dns" | "verify";
 const PAGE = 25;
@@ -48,6 +49,7 @@ function sortRows<T extends object>(rows: T[], s: SortState): T[] {
 
 export default function RecommendationsPage() {
   const t = useT();
+  const periods = usePeriods();
   const { get, set } = useUrlParams();
   const reps = useReps();
   const repId = get("rep_id");
@@ -135,7 +137,7 @@ export default function RecommendationsPage() {
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={t("recs.title")}
-        subtitle={t("recs.subtitle")}
+        subtitle={t("recs.subtitle", { month: periods.placement || "—" })}
         actions={
           <>
             <SearchSelect
@@ -210,18 +212,18 @@ export default function RecommendationsPage() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[13px] font-medium text-ink-soft">{t("common.filters")}</span>
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <Select className="w-full sm:w-[180px]" aria-label={t("recs.filterGroup")} placeholder={`${t("recs.filterGroup")}: ${t("common.all").toLowerCase()}`} options={groups.map((g) => ({ value: g, label: dlGroup(g) }))} value={group} onValueChange={setGroup} />
+                <Select className="w-full sm:w-auto sm:min-w-[180px] sm:max-w-[260px]" aria-label={t("recs.filterGroup")} placeholder={`${t("recs.filterGroup")}: ${t("common.all").toLowerCase()}`} options={groups.map((g) => ({ value: g, label: dlGroup(g) }))} value={group} onValueChange={setGroup} />
                 <Select
-                  className="w-full sm:w-[150px]"
+                  className="w-full sm:w-auto sm:min-w-[150px] sm:max-w-[240px]"
                   aria-label={t("recs.filterRisk")}
                   placeholder={`${t("recs.filterRisk")}: ${t("common.any").toLowerCase()}`}
                   options={(["low", "medium", "high"] as const).map((x) => ({ value: x, label: t(`risk.${x}`) }))}
                   value={risk}
                   onValueChange={setRisk}
                 />
-                <Select className="w-full sm:w-[160px]" aria-label={t("recs.filterType")} placeholder={`${t("recs.filterType")}: ${t("common.all").toLowerCase()}`} options={types.map((x) => ({ value: x, label: dlType(x) }))} value={otype} onValueChange={setOtype} />
+                <Select className="w-full sm:w-auto sm:min-w-[160px] sm:max-w-[240px]" aria-label={t("recs.filterType")} placeholder={`${t("recs.filterType")}: ${t("common.all").toLowerCase()}`} options={types.map((x) => ({ value: x, label: dlType(x) }))} value={otype} onValueChange={setOtype} />
                 <Select
-                  className="w-full sm:w-[160px]"
+                  className="w-full sm:w-auto sm:min-w-[160px] sm:max-w-[260px]"
                   aria-label={t("recs.sortBy")}
                   highlight={false}
                   options={sortOptions}

@@ -23,7 +23,7 @@ import { arr, num } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import { BarList } from "@/components/BarList";
 import type { ModelBreakdown, ModelEntry, ModelLargestError, ModelReport } from "@/types/api";
-import { dlGroup, dlType } from "@/i18n/data";
+import { dlFeature, dlGroup, dlModel, dlType } from "@/i18n/data";
 import { ApiTextNote, HelpTip } from "@/components/HelpTip";
 
 type MetricKey = "logmae" | "ratio_x" | "wape" | "within30" | "pred_actual";
@@ -52,7 +52,7 @@ function FeatureBars({ features }: { features: ModelReport["feature_importance"]
         <li key={f.feature}>
           <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
             <span className="min-w-0 truncate text-ink" title={f.feature}>
-              {f.label || f.feature}
+              {dlFeature(f.feature, f.label)}
             </span>
             <span className="shrink-0 tabular-nums text-ink-muted">{fmtPct(f.importance, 1)}</span>
           </div>
@@ -184,7 +184,7 @@ export default function ModelPage() {
   const metricOpt = useMemo(() => {
     const m = METRICS.find((x) => x.key === metric)!;
     const opt = hBarOption(
-      models.map((x) => x.label || x.name),
+      models.map((x) => dlModel(x.name, x.label)),
       [{ name: metricLabel(m.key, m.label), data: models.map((x) => num((x as unknown as Record<string, unknown>)[metric])), color: chartColors.historicalLight, format: (v) => fmtMetric(metric, v) }],
       { valueFormat: (v) => fmtMetric(metric, v), labelWidth: 210, showValues: true },
     );
@@ -193,7 +193,7 @@ export default function ModelPage() {
       itemStyle: { color: x.name === selected ? chartColors.forecast : x.name === "baseline" ? chartColors.baseline : chartColors.mutedFill },
     }));
     return opt;
-  }, [models, metric, selected]);
+  }, [models, metric, selected, t]); // t: model names on the axis follow the UI language
 
   const segOpt = useMemo<EChartsOption>(() => {
     const keys = Array.from(new Set(kcomp.flatMap((r) => Object.keys(r).filter((k) => k !== "k" && typeof (r as Record<string, unknown>)[k] === "number"))));
@@ -284,7 +284,7 @@ export default function ModelPage() {
           <>
             {selected ? (
               <Badge tone="forecast" className="h-auto min-h-[22px] max-w-full shrink whitespace-normal py-1 leading-4">
-                <BrainCircuit className="h-3.5 w-3.5" aria-hidden /> {t("model.selected")}: {sel?.label || selected}
+                <BrainCircuit className="h-3.5 w-3.5" aria-hidden /> {t("model.selected")}: {dlModel(selected, sel?.label)}
               </Badge>
             ) : null}
             {typeof rawReport.generated_at === "string" && (
@@ -311,8 +311,8 @@ export default function ModelPage() {
             </div>
             <BarList
               items={[
-                { key: "base", label: base.label || base.name, value: base.logmae, display: `LogMAE ${fmtMetric("logmae", base.logmae)}`, color: chartColors.baseline, sub: `${t("model.ratio")}: ${fmtMetric("ratio_x", base.ratio_x)} · ${t("model.within30")}: ${fmtMetric("within30", base.within30)}` },
-                { key: "sel", label: sel.label || sel.name, value: sel.logmae, display: `LogMAE ${fmtMetric("logmae", sel.logmae)}`, color: chartColors.forecast, sub: `${t("model.ratio")}: ${fmtMetric("ratio_x", sel.ratio_x)} · ${t("model.within30")}: ${fmtMetric("within30", sel.within30)}` },
+                { key: "base", label: dlModel(base.name, base.label), value: base.logmae, display: `LogMAE ${fmtMetric("logmae", base.logmae)}`, color: chartColors.baseline, sub: `${t("model.ratio")}: ${fmtMetric("ratio_x", base.ratio_x)} · ${t("model.within30")}: ${fmtMetric("within30", base.within30)}` },
+                { key: "sel", label: dlModel(sel.name, sel.label), value: sel.logmae, display: `LogMAE ${fmtMetric("logmae", sel.logmae)}`, color: chartColors.forecast, sub: `${t("model.ratio")}: ${fmtMetric("ratio_x", sel.ratio_x)} · ${t("model.within30")}: ${fmtMetric("within30", sel.within30)}` },
               ]}
             />
           </CardBody>
@@ -446,7 +446,7 @@ export default function ModelPage() {
                           <Tooltip content={m.description}>
                             <span className="inline-flex items-center gap-1.5 font-medium">
                               {m.name === selected && <CheckCircle2 className="h-3.5 w-3.5 text-forecast" aria-hidden />}
-                              {m.label || m.name}
+                              {dlModel(m.name, m.label)}
                             </span>
                           </Tooltip>
                         </TD>

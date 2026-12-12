@@ -44,7 +44,7 @@ export const useForecast = (outletId: string | undefined, skuId: string | undefi
     queryFn: ({ signal }) => api.forecast(outletId!, skuId!, signal),
     enabled: !!outletId && !!skuId,
     staleTime: LONG,
-    placeholderData: keepPreviousData,
+    // No placeholder: a forecast of the previous outlet/SKU must never be shown for the new pair.
   });
 
 export const useSimulate = () => useMutation({ mutationFn: (body: SimulateRequest) => api.simulate(body) });

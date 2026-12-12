@@ -50,7 +50,7 @@ export default function ProductsPage() {
         <div className="flex min-w-[200px] items-center gap-3">
           <GroupIcon group={p.group} />
           <div className="min-w-0">
-            <div className="truncate font-medium text-ink">{p.name}</div>
+            <div className="truncate font-medium text-ink" title={p.name}>{p.name}</div>
             <div className="truncate text-[12px] text-ink-muted">
               {p.sku_id} · {dlGroup(p.group)}
             </div>

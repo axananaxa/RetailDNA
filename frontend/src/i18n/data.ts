@@ -54,3 +54,33 @@ export const dlType = (v: string | null | undefined) => cap(dataLabel("type", v)
 export const dlLocality = (v: string | null | undefined) => dataLabel("locality", v);
 export const dlDna = (v: string | null | undefined) => dataLabel("dna", v);
 export const dlCategory = (v: string | null | undefined) => dataLabel("category", v);
+
+/**
+ * Labels that the API sends together with a STABLE ID (model `name`, feature `feature`).
+ * RU always shows the label exactly as sent by the API (so an ML-side rename never shows a stale RU text);
+ * KK/EN use the dictionary entry for that ID, or fall back to the API label for unknown IDs.
+ */
+function byId(kind: "model" | "feature", id: string | null | undefined, apiLabel: string | null | undefined): string {
+  const fallback = apiLabel || id || "";
+  if (!id || formatLang() === "ru") return fallback;
+  const key = `data.${kind}.${id}` as TKey;
+  const v = translate(formatLang(), key);
+  return v === key ? fallback : v;
+}
+export const dlModel = (name: string | null | undefined, apiLabel: string | null | undefined) => byId("model", name, apiLabel);
+export const dlFeature = (feature: string | null | undefined, apiLabel: string | null | undefined) => byId("feature", feature, apiLabel);
+
+/** Forecast driver titles: a fixed set from ml/recommendations/explain.py, matched by exact text (no ID in the API). */
+const DRIVER_IDS: Record<string, string> = {
+  "Товар в точках этого типа": "type_sku",
+  "Масштаб точки": "outlet_scale",
+  "Интерес точки к группе товара": "group_affinity",
+  "Похожие точки": "similar",
+  "Прошлые новые постановки": "intro",
+  "Длина истории точки": "history",
+};
+export function dlDriver(label: string | null | undefined): string {
+  if (!label) return label ?? "";
+  const id = DRIVER_IDS[label];
+  return id && formatLang() !== "ru" ? translate(formatLang(), `data.driver.${id}` as TKey) : label;
+}

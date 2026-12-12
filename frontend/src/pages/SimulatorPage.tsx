@@ -28,7 +28,7 @@ import { PacksMeter } from "@/features/recommendations/RecommendationList";
 import { fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtProb, fmtQty, fmtPcs, fmtUnits } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
-import type { OutletProduct, SimulateItem, SimulateResponse } from "@/types/api";
+import type { OutletProduct, SimulateItem, SimulateRequest, SimulateResponse } from "@/types/api";
 import { dlGroup, dlLocality, dlType } from "@/i18n/data";
 import { ApiTextNote, HelpTip } from "@/components/HelpTip";
 
@@ -189,6 +189,7 @@ export default function SimulatorPage() {
     if (prevOutlet.current !== outletId) {
       setSelected([]);
       sim.reset();
+      lastShown.current = null;
       prevOutlet.current = outletId;
     }
   }, [outletId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -236,7 +237,21 @@ export default function SimulatorPage() {
     setSelected(best);
   };
 
-  const result = sim.data && selected.length ? sim.data : null;
+  /**
+   * A result is "fresh" only if the API answered for exactly the current outlet + product set.
+   * During the 350 ms debounce or while a request is in flight the previous result is shown dimmed
+   * with a "recalculating" notice and cannot be saved. TanStack's mutation observer follows only the
+   * latest mutate() call, so an older response can never overwrite a newer one.
+   */
+  const sameParams = (v: SimulateRequest | undefined) =>
+    !!v && v.outlet_id === outletId && v.sku_ids.length === selected.length && v.sku_ids.every((s) => selected.includes(s));
+  const isCurrent = selected.length > 0 && sameParams(sim.variables);
+  const fresh = isCurrent && sim.data ? sim.data : null;
+  const lastShown = useRef<SimulateResponse | null>(null);
+  if (fresh) lastShown.current = fresh;
+  const currentError = isCurrent && sim.isError ? sim.error : null;
+  const recalculating = selected.length > 0 && !fresh && !currentError;
+  const result = fresh ?? (recalculating && lastShown.current?.outlet?.outlet_id === outletId ? lastShown.current : null);
   const items = arr<SimulateItem>(result?.items);
   const riskCounts = useMemo(() => {
     const c = { low: 0, medium: 0, high: 0 };
@@ -247,13 +262,13 @@ export default function SimulatorPage() {
   }, [items]);
 
   const saveScenario = () => {
-    if (!result || !outletId) return;
+    if (!fresh || !outletId) return;
     if (saved.length >= 3) {
       setNotice(t("sim.limitReached"));
       return;
     }
     seq.current += 1;
-    setSaved((s) => [...s, { id: seq.current, outletId, skuIds: [...selected], result }]);
+    setSaved((s) => [...s, { id: seq.current, outletId, skuIds: [...(sim.variables?.sku_ids ?? selected)], result: fresh }]);
     setNotice(null);
   };
 
@@ -275,7 +290,7 @@ export default function SimulatorPage() {
           </div>
           <CardHeader title={t("sim.pickOutlet")} icon={<Store className="h-4 w-4" />} />
           <CardBody>
-            <OutletCombobox value={outletId} placeholder={t("common.selectOutlet")} ariaLabel={t("sim.pickOutlet")} onSelect={(o) => set({ outlet_id: o.outlet_id, sku_ids: null })} />
+            <OutletCombobox value={outletId} placeholder={t("common.selectOutlet")} ariaLabel={t("sim.pickOutlet")} onSelect={(o) => o.outlet_id !== outletId && set({ outlet_id: o.outlet_id, sku_ids: null })} />
             {outlet.data?.outlet && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg bg-subtle px-3 py-2 text-[12.5px] text-ink-muted">
                 <Link className="link" to={`/outlets/${encodeURIComponent(outlet.data.outlet.outlet_id)}`}>
@@ -363,7 +378,7 @@ export default function SimulatorPage() {
                                 {on && <Check className="h-3 w-3" strokeWidth={3} />}
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[13px] font-medium text-ink">{p.sku_name}</span>
+                                <span className="block truncate text-[13px] font-medium text-ink" title={p.sku_name}>{p.sku_name}</span>
                                 <span className="block text-[12px] text-ink-muted">
                                   {eligible
                                     ? `${fmtPcs(p.units)} · ${fmtMoneyCompact(p.amount_kzt)} · ${t("common.category")} ${p.category || "—"}`
@@ -385,11 +400,16 @@ export default function SimulatorPage() {
 
         {/* Result */}
         <div className="space-y-4">
-          {!result && !sim.isPending ? (
+          {recalculating && result && (
+            <div role="status" className="flex items-center gap-2 rounded-lg border border-line bg-subtle px-3 py-2 text-[12.5px] text-ink-soft">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-scenario" aria-hidden /> {t("sim.recalculating")}
+            </div>
+          )}
+          {!outletId || !selected.length ? (
             <HowItWorks />
-          ) : sim.error ? (
+          ) : currentError ? (
             <Card>
-              <ErrorState error={sim.error} onRetry={() => outletId && sim.mutate({ outlet_id: outletId, sku_ids: selected })} />
+              <ErrorState error={currentError} onRetry={() => outletId && sim.mutate({ outlet_id: outletId, sku_ids: selected })} />
             </Card>
           ) : !result ? (
             <div className="grid gap-3">
@@ -397,14 +417,14 @@ export default function SimulatorPage() {
               <Skeleton className="h-48 rounded-xl" />
             </div>
           ) : (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: sim.isPending ? 0.6 : 1 }} className="space-y-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: fresh ? 1 : 0.5 }} transition={{ duration: 0.15 }} className="space-y-4" aria-busy={!fresh || undefined}>
               <Card>
                 <CardHeader
                   title={t("sim.resultsTitle")}
                   subtitle={`${t("sim.baseline")}: ${fmtMoney(result.baseline.amount_month)} · ${fmtUnits(result.baseline.units_month, true)}${t("common.perMonthShort")}`}
                   icon={<CheckCircle2 className="h-4 w-4" />}
                   actions={
-                    <Button size="sm" variant="primary" onClick={saveScenario} disabled={saved.length >= 3}>
+                    <Button size="sm" variant="primary" onClick={saveScenario} disabled={!fresh || saved.length >= 3}>
                       <Bookmark className="h-3.5 w-3.5" aria-hidden /> {t("sim.save")}
                     </Button>
                   }
@@ -439,9 +459,9 @@ export default function SimulatorPage() {
 
             </motion.div>
           )}
-          {sim.isPending && (
-            <div className="flex items-center gap-2 text-[12px] text-ink-muted">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("sim.running")}
+          {recalculating && !result && (
+            <div role="status" className="flex items-center gap-2 text-[12.5px] text-ink-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> {t("sim.running")}
             </div>
           )}
         </div>

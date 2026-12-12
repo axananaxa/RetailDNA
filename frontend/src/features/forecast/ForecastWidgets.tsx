@@ -5,6 +5,7 @@ import { useT } from "@/i18n";
 import { fmtNumber, fmtPcs, fmtProb, fmtQty } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
+import { dlDriver } from "@/i18n/data";
 
 export interface IntervalMarker {
   value: number;
@@ -179,8 +180,8 @@ export function DriverList({ drivers }: { drivers: ForecastDriver[] }) {
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13.5px] leading-5 text-ink">{d.text || d.label}</span>
-              {d.text && d.label && <span className="block text-[12px] text-ink-muted">{d.label}</span>}
+              <span className="block text-[13.5px] leading-5 text-ink">{d.text || dlDriver(d.label)}</span>
+              {d.text && d.label && <span className="block text-[12px] text-ink-muted">{dlDriver(d.label)}</span>}
             </span>
             <span className="shrink-0 text-right text-[12.5px] font-medium tabular-nums text-ink-soft">{d.value}</span>
           </motion.li>

@@ -72,7 +72,7 @@ function Row({ r, i, showOutlet, showProduct, showRep, compact }: { r: Recommend
           <div className="min-w-0">
           {showProduct && (
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[14px] font-medium text-ink">{r.sku_name}</span>
+              <span className="truncate text-[14px] font-medium text-ink" title={r.sku_name}>{r.sku_name}</span>
               <CategoryChip code={r.category} label={dlCategory(r.category_label)} />
             </div>
           )}
@@ -88,7 +88,15 @@ function Row({ r, i, showOutlet, showProduct, showRep, compact }: { r: Recommend
             {!showProduct && <CategoryChip code={r.category} label={dlCategory(r.category_label)} />}
             {showRep && r.rep_name && <span className="truncate text-ink-muted">· {r.rep_name}</span>}
           </div>
-          {!compact && <div className="mt-0.5 hidden truncate text-[12.5px] text-ink-muted xl:block">{r.reason}</div>}
+          {/* Phones: forecast units and risk are hidden as columns — show them under the name */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] tabular-nums text-ink-muted md:hidden">
+            <span className="font-medium text-forecast-strong">
+              {fmtQty(r.units)} {t("common.unitsShort")}
+              {t("common.perMonthShort")}
+            </span>
+            <RiskBadge risk={r.risk} />
+          </div>
+          {!compact && <div className="mt-0.5 hidden truncate text-[12.5px] text-ink-muted xl:block" title={r.reason}>{r.reason}</div>}
           </div>
         </div>
         <span className="hidden text-right text-[14px] font-semibold tabular-nums text-forecast-strong md:block">
