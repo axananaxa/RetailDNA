@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, FilterX } from "lucide-react";
+import { Search, FilterX, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useProducts } from "@/hooks/queries";
 import { useUrlParams } from "@/hooks/useUrlParams";
@@ -14,13 +14,14 @@ import { KindBadge } from "@/components/KindBadge";
 import { Footnote } from "@/components/Footnote";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GroupIcon } from "@/components/GroupIcon";
-import { fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtQty, fmtPcs } from "@/utils/format";
+import { fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtQty, fmtPcs } from "@/utils/format";
 import { arr, sortBy, uniq } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import type { ProductRow } from "@/types/api";
 import { CoverageBar, QualityChip } from "@/features/products/ProductBits";
 import { dlGroup } from "@/i18n/data";
 import { HelpTip } from "@/components/HelpTip";
+import { ProductQuickView } from "@/features/products/ProductQuickView";
 
 export default function ProductsPage() {
   const t = useT();
@@ -32,6 +33,11 @@ export default function ProductsPage() {
   const sort: SortState = { sort: get("sort", "amount_month"), order: get("order", "desc") === "asc" ? "asc" : "desc" };
 
   const products = arr<ProductRow>(data);
+  const [qv, setQv] = useState<ProductRow | null>(null);
+  // Last opened product stays mounted during the close animation.
+  const qvRef = useRef<ProductRow | null>(null);
+  if (qv) qvRef.current = qv;
+  const qvLast = qv ?? qvRef.current;
   const groups = useMemo(() => uniq(products.map((p) => p.group)), [products]);
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -74,6 +80,28 @@ export default function ProductsPage() {
     },
     { key: "q", header: t("products.colQuality"), sortKey: "val_logmae", align: "center", hideBelow: "md", cell: (p) => <QualityChip logmae={p.val_logmae} n={p.val_n} /> },
     { key: "trend", header: t("products.colTrend"), hideBelow: "xl", cell: (p) => <Sparkline data={arr<number>(p.trend)} /> },
+    {
+      key: "qv",
+      header: <span className="sr-only">{t("productQv.eyebrow")}</span>,
+      align: "right",
+      cell: (p) => (
+        <Button
+          variant="tertiary"
+          size="icon-sm"
+          className="max-sm:h-11 max-sm:w-11"
+          aria-label={t("productQv.quickView", { name: p.name })}
+          title={t("productQv.quickView", { name: p.name })}
+          aria-haspopup="dialog"
+          onClick={(e) => {
+            e.stopPropagation();
+            setQv(p);
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Eye className="h-4 w-4" aria-hidden />
+        </Button>
+      ),
+    },
   ];
 
   return (
@@ -160,6 +188,25 @@ export default function ProductsPage() {
           />
         )}
       </Card>
+      {qvLast && (
+        <ProductQuickView
+          open={!!qv}
+          onOpenChange={(o) => !o && setQv(null)}
+          skuId={qvLast.sku_id}
+          name={qvLast.name}
+          group={qvLast.group}
+          facts={[
+            { label: t("common.price"), value: fmtMoney(qvLast.price_kzt) },
+            { label: t("productQv.weightUnit"), value: qvLast.weight_kg ? fmtKg(qvLast.weight_kg) : null },
+            { label: t("common.minPack"), value: fmtPcs(qvLast.min_pack), help: <HelpTip term="minPack" /> },
+            { label: t("productQv.unitsMonth"), value: fmtQty(qvLast.units_month), kind: "historical" },
+            { label: t("productQv.amountMonth"), value: fmtMoneyCompact(qvLast.amount_month), kind: "historical" },
+            { label: t("productQv.outlets"), value: `${fmtNumber(qvLast.n_outlets)} · ${fmtPct(qvLast.coverage, 0)}`, kind: "historical" },
+            { label: t("productQv.potOutlets"), value: fmtNumber(qvLast.potential_outlets), kind: "forecast" },
+            { label: t("productQv.potAmount"), value: fmtMoneyCompact(qvLast.potential_amount), kind: "forecast" },
+          ]}
+        />
+      )}
       <Footnote />
     </div>
   );

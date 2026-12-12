@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Wallet, PlusCircle, Ban, PackageSearch, PackageCheck, Store, FilterX, Info } from "lucide-react";
+import { Download, Wallet, PlusCircle, Ban, PackageSearch, PackageCheck, Store, FilterX, Info, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Modal } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
+import { DUR, EASE_OUT } from "@/utils/motion";
 import { useRep, useReps } from "@/hooks/queries";
 import { useUrlParams } from "@/hooks/useUrlParams";
 import { useT } from "@/i18n";
@@ -37,6 +41,60 @@ function TabCount({ n, tone }: { n: number; tone: "success" | "slate" | "danger"
     warning: "bg-warning-soft text-warning-strong",
   }[tone];
   return <span className={`inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-1.5 text-[11.5px] font-semibold tabular-nums ${cls}`}>{n}</span>;
+}
+
+/** Phones: one compact card instead of five KPI tiles; the rest opens on demand. */
+function MobileRepSummary({ r }: { r: RepRow | undefined }) {
+  const t = useT();
+  const [more, setMore] = useState(false);
+  if (!r) return <div className="h-[92px] animate-pulse rounded-xl border border-line bg-surface sm:hidden" />;
+  const Cell = ({ label, value, sub, kind }: { label: string; value: string; sub?: string; kind?: "forecast" | "historical" }) => (
+    <div className="min-w-0">
+      <div className="truncate text-[12px] font-medium text-ink-muted">{label}</div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <span className="text-[18px] font-semibold leading-6 tabular-nums text-ink">{value}</span>
+        {kind && <KindBadge kind={kind} withHint={false} />}
+      </div>
+      {sub && <div className="truncate text-[12px] tabular-nums text-ink-muted">{sub}</div>}
+    </div>
+  );
+  return (
+    <Card className="p-3 sm:hidden">
+      <div className="grid grid-cols-2 gap-3">
+        <Cell label={t("recs.kpiNew")} kind="forecast" value={fmtMoneyCompact(r.new_amount)} sub={`${fmtNumber(r.n_new)} / ${MAX_NEW} · ${fmtUnits(r.new_units, true)}`} />
+        <Cell label={t("recs.kpiCurrent")} kind="historical" value={fmtMoneyCompact(r.current_amount)} sub={fmtUnits(r.current_units, true)} />
+      </div>
+      <AnimatePresence initial={false}>
+        {more && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: DUR.enter, ease: EASE_OUT }}
+            className="overflow-hidden"
+          >
+            <div className="mt-3 grid grid-cols-3 gap-3 border-t border-line pt-3">
+              <Cell label={t("recs.kpiOutlets")} value={fmtNumber(r.n_outlets)} sub={`${t("common.supervisor")}: ${r.supervisor_id}`} />
+              <Cell label={t("recs.kpiDns")} value={fmtNumber(r.n_dns)} />
+              <Cell label={t("recs.kpiVerify")} value={fmtNumber(r.n_verify)} />
+            </div>
+            <div className="mt-2 text-[12px] tabular-nums text-ink-muted">
+              {t("recs.kpiNew")}: {fmtKg(r.new_kg)} · {t("recs.kpiCurrent")}: {fmtKg(r.current_kg)}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <button
+        type="button"
+        onClick={() => setMore((m) => !m)}
+        aria-expanded={more}
+        className="-mb-1 mt-1 flex min-h-11 w-full items-center justify-center gap-1 rounded-md text-[13px] font-medium text-ink-soft hover:bg-subtle"
+      >
+        {more ? t("recs.lessStats") : t("recs.moreStats")}
+        <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${more ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+    </Card>
+  );
 }
 
 function sortRows<T extends object>(rows: T[], s: SortState): T[] {
@@ -96,6 +154,26 @@ export default function RecommendationsPage() {
   const filteredPlan = useMemo(() => sortRows(planRows.filter(match), sort), [planRows, group, risk, otype, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const pagedPlan = filteredPlan.slice((page - 1) * PAGE, page * PAGE);
   const anyFilter = !!(group || risk || otype);
+  const nFilters = [group, risk, otype].filter(Boolean).length;
+  const resetFilters = () => {
+    setGroup("");
+    setRisk("");
+    setOtype("");
+  };
+  // Mobile filter sheet edits a draft; nothing changes until "Apply".
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draft, setDraft] = useState({ group: "", risk: "", otype: "", sort: "rank:asc" });
+  useEffect(() => {
+    if (filtersOpen) setDraft({ group, risk, otype, sort: `${sort.sort}:${sort.order}` });
+  }, [filtersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyDraft = () => {
+    setGroup(draft.group);
+    setRisk(draft.risk);
+    setOtype(draft.otype);
+    const [s, o] = draft.sort.split(":");
+    setSort({ sort: s, order: o === "asc" ? "asc" : "desc" });
+    setFiltersOpen(false);
+  };
 
   const repOptions = useMemo(
     () =>
@@ -105,14 +183,18 @@ export default function RecommendationsPage() {
     [repList, t],
   );
 
+  const toast = useToast();
   const onExport = async () => {
-    if (!repId) return;
+    if (!repId || exporting) return;
     setExporting(true);
     setExportError(null);
     try {
       await downloadFile(api.repExportUrl(repId), `plan_${repId}.csv`);
+      // The file was received from the API and handed to the browser — we do not claim it finished saving.
+      toast.show({ tone: "info", key: "csv", title: t("toast.csvStarted"), description: `plan_${repId}.csv` });
     } catch (e) {
       setExportError((e as Error).message);
+      toast.show({ tone: "error", key: "csv", title: t("toast.requestFailed"), description: (e as Error).message });
     } finally {
       setExporting(false);
     }
@@ -139,9 +221,9 @@ export default function RecommendationsPage() {
         title={t("recs.title")}
         subtitle={t("recs.subtitle", { month: periods.placement || "—" })}
         actions={
-          <>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <SearchSelect
-              className="w-full sm:w-[280px]"
+              className="min-w-0 flex-1 sm:w-[280px] sm:flex-none"
               options={repOptions}
               value={repId}
               onChange={(v) => set({ rep_id: v })}
@@ -149,11 +231,11 @@ export default function RecommendationsPage() {
               loading={reps.isLoading}
               ariaLabel={t("recs.selectRep")}
             />
-            <Button variant="primary" onClick={onExport} disabled={!repId || exporting}>
-              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            <Button variant="primary" onClick={onExport} disabled={!repId} loading={exporting} className="shrink-0 max-sm:h-11">
+              {!exporting && <Download className="h-4 w-4" aria-hidden />}
               {t("common.downloadCsv")}
             </Button>
-          </>
+          </div>
         }
       />
       {exportError && (
@@ -172,7 +254,8 @@ export default function RecommendationsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <MobileRepSummary r={r} />
+          <div className="hidden gap-3 sm:grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
             <KpiCard
               loading={!r}
               tone="success"
@@ -191,7 +274,7 @@ export default function RecommendationsPage() {
           </div>
 
           <Tabs value={tab} onValueChange={(v) => set({ tab: v === "new" ? null : v })}>
-            <TabsList variant="underline" className="grid grid-cols-2 gap-x-2 md:flex">
+            <TabsList variant="underline" className="-mx-4 w-[calc(100%+2rem)] snap-x px-4 sm:mx-0 sm:w-full sm:px-0 [&>button]:snap-start [&>button]:whitespace-nowrap max-sm:[&>button]:min-h-11 max-sm:[&>button]:text-[13.5px]">
               <TabsTrigger value="new">
                 <PlusCircle className="h-4 w-4 text-success" aria-hidden />
                 {t("recs.tabNew")} <TabCount n={newRows.length} tone="success" />
@@ -209,7 +292,28 @@ export default function RecommendationsPage() {
                 {t("recs.tabVerify")} <TabCount n={verify.length} tone="warning" />
               </TabsTrigger>
             </TabsList>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            {/* Phones: one "Filters" button + bottom sheet */}
+            <div className="mt-3 flex items-center gap-2 sm:hidden">
+              <Button variant="secondary" className="h-11 flex-1 justify-between" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
+                <span className="inline-flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden /> {t("common.filters")}
+                </span>
+                <span className="inline-flex items-center gap-2 text-[12.5px] font-normal text-ink-muted">
+                  {nFilters > 0 && (
+                    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 text-[11.5px] font-semibold text-primary-fg" aria-label={t("recs.filtersApplied", { n: nFilters })}>
+                      {nFilters}
+                    </span>
+                  )}
+                  <span className="max-w-[150px] truncate">{sortOptions.find((o) => o.value === `${sort.sort}:${sort.order}`)?.label}</span>
+                </span>
+              </Button>
+              {anyFilter && (
+                <Button variant="tertiary" size="icon" className="h-11 w-11" onClick={resetFilters} aria-label={t("common.resetFilters")}>
+                  <FilterX className="h-4 w-4" aria-hidden />
+                </Button>
+              )}
+            </div>
+            <div className="mt-4 hidden flex-wrap items-center justify-between gap-3 sm:flex">
               <span className="text-[13px] font-medium text-ink-soft">{t("common.filters")}</span>
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <Select className="w-full sm:w-auto sm:min-w-[180px] sm:max-w-[260px]" aria-label={t("recs.filterGroup")} placeholder={`${t("recs.filterGroup")}: ${t("common.all").toLowerCase()}`} options={groups.map((g) => ({ value: g, label: dlGroup(g) }))} value={group} onValueChange={setGroup} />
@@ -237,17 +341,36 @@ export default function RecommendationsPage() {
                   <Button
                     variant="tertiary"
                     size="sm"
-                    onClick={() => {
-                      setGroup("");
-                      setRisk("");
-                      setOtype("");
-                    }}
+                    onClick={resetFilters}
                   >
                     <FilterX className="h-3.5 w-3.5" /> {t("common.resetFilters")}
                   </Button>
                 )}
               </div>
             </div>
+
+            <Modal
+              open={filtersOpen}
+              onOpenChange={setFiltersOpen}
+              title={t("common.filters")}
+              footer={
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" className="h-11" onClick={() => setDraft({ group: "", risk: "", otype: "", sort: tab === "new" ? "rank:asc" : "amount_kzt:desc" })}>
+                    {t("common.resetFilters")}
+                  </Button>
+                  <Button variant="primary" className="h-11" onClick={applyDraft}>
+                    {t("recs.applyFilters")}
+                  </Button>
+                </div>
+              }
+            >
+              <div className="space-y-3">
+                <Select label={t("recs.filterGroup")} className="w-full [&_select]:h-11" placeholder={t("common.all")} options={groups.map((g) => ({ value: g, label: dlGroup(g) }))} value={draft.group} onValueChange={(v) => setDraft((d) => ({ ...d, group: v }))} />
+                <Select label={t("recs.filterRisk")} className="w-full [&_select]:h-11" placeholder={t("common.any")} options={(["low", "medium", "high"] as const).map((x) => ({ value: x, label: t(`risk.${x}`) }))} value={draft.risk} onValueChange={(v) => setDraft((d) => ({ ...d, risk: v }))} />
+                <Select label={t("recs.filterType")} className="w-full [&_select]:h-11" placeholder={t("common.all")} options={types.map((x) => ({ value: x, label: dlType(x) }))} value={draft.otype} onValueChange={(v) => setDraft((d) => ({ ...d, otype: v }))} />
+                <Select label={t("recs.sortBy")} className="w-full [&_select]:h-11" highlight={false} options={sortOptions} value={draft.sort} onValueChange={(v) => setDraft((d) => ({ ...d, sort: v }))} />
+              </div>
+            </Modal>
 
             {rep.error && !rep.data ? (
               <Card className="mt-4">
@@ -257,8 +380,8 @@ export default function RecommendationsPage() {
               <>
                 <TabsContent value="new">
                   <Card className="overflow-hidden">
-                    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-                      <p className="max-w-3xl text-[13px] leading-5 text-ink-soft">{t("recs.descNew")}</p>
+                    <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3 sm:px-5 sm:py-4">
+                      <p className="line-clamp-2 max-w-3xl text-[13px] leading-5 text-ink-soft sm:line-clamp-none">{t("recs.descNew")}</p>
                       <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                         <Badge tone={newRows.length >= MAX_NEW ? "primary" : "neutral"} className="h-auto min-h-[22px] shrink whitespace-normal py-1 leading-4 tabular-nums">
                           {t("recs.limitNote", { n: newRows.length })}

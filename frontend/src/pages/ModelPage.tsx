@@ -25,6 +25,7 @@ import { BarList } from "@/components/BarList";
 import type { ModelBreakdown, ModelEntry, ModelLargestError, ModelReport } from "@/types/api";
 import { dlFeature, dlGroup, dlModel, dlType } from "@/i18n/data";
 import { ApiTextNote, HelpTip } from "@/components/HelpTip";
+import { ChartExpand } from "@/components/charts/ChartExpand";
 
 type MetricKey = "logmae" | "ratio_x" | "wape" | "within30" | "pred_actual";
 const METRICS: { key: MetricKey; label: string; pct?: boolean; lowerBetter?: boolean }[] = [
@@ -194,6 +195,17 @@ export default function ModelPage() {
     }));
     return opt;
   }, [models, metric, selected, t]); // t: model names on the axis follow the UI language
+  const metricTabs = (
+    <Tabs value={metric} onValueChange={(v) => setMetric(v as MetricKey)} className="max-w-full">
+      <TabsList>
+        {METRICS.map((m) => (
+          <TabsTrigger key={m.key} value={m.key} className="h-7 px-2.5 text-[12px]">
+            {metricLabel(m.key, m.label)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
 
   const segOpt = useMemo<EChartsOption>(() => {
     const keys = Array.from(new Set(kcomp.flatMap((r) => Object.keys(r).filter((k) => k !== "k" && typeof (r as Record<string, unknown>)[k] === "number"))));
@@ -413,15 +425,12 @@ export default function ModelPage() {
               subtitle={t("model.comparisonSubtitle")}
               icon={<BarChart3 className="h-4 w-4" />}
               actions={
-                <Tabs value={metric} onValueChange={(v) => setMetric(v as MetricKey)} className="max-w-full">
-                  <TabsList>
-                    {METRICS.map((m) => (
-                      <TabsTrigger key={m.key} value={m.key} className="h-7 px-2.5 text-[12px]">
-                        {metricLabel(m.key, m.label)}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                <>
+                  {metricTabs}
+                  {models.length > 0 && (
+                    <ChartExpand title={t("model.comparison")} subtitle={t("model.comparisonSubtitle")} option={metricOpt} toolbar={metricTabs} />
+                  )}
+                </>
               }
             />
             <CardBody className="grid grid-cols-1 gap-4 2xl:grid-cols-[1fr_1.3fr]">

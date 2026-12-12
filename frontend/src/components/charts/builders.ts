@@ -22,7 +22,7 @@ export function trendOption(
 ): EChartsOption {
   const color = opts.color ?? chartColors.history;
   return {
-    grid: { left: 4, right: 12, top: opts.unit ? 28 : 12, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 24, top: opts.unit ? 28 : 12, bottom: 4, containLabel: true }, // right: room for the last month label (boundaryGap: false)
     tooltip: {
       ...baseTooltip,
       formatter: (ps: unknown) => {

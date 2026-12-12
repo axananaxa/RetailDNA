@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ru, type Messages } from "./ru";
 import { en } from "./en";
 import { kk } from "./kk";
@@ -79,6 +79,20 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
     document.documentElement.lang = l;
   }, []);
+  // Keep several open tabs in the same language (and update open panels/dialogs without a reload).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      const l = e.newValue;
+      if ((l === "ru" || l === "kk" || l === "en") && l !== lang) {
+        setFormatLang(l);
+        setLangState(l);
+        document.documentElement.lang = l;
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [lang]);
   const t = useCallback((key: TKey, vars?: Vars) => translate(lang, key, vars), [lang]);
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

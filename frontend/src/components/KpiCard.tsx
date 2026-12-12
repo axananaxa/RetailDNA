@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import type { Kind } from "@/types/api";
 import { Card } from "./ui/card";
 import { Skeleton } from "./ui/skeleton";
@@ -31,6 +33,12 @@ export interface KpiCardProps {
   accent?: "default" | "forecast" | "scenario" | "risk";
   className?: string;
   size?: "md" | "lg";
+  /** Makes the whole card a link to the related section (only when there is a meaningful destination). */
+  to?: string;
+  /** Accessible name for the link, e.g. "Открыть торговые точки". */
+  linkLabel?: string;
+  /** Help button next to the label. */
+  help?: ReactNode;
 }
 
 const ACCENT_TO_TONE: Record<NonNullable<KpiCardProps["accent"]>, KpiTone> = {
@@ -45,10 +53,10 @@ const ACCENT_TO_TONE: Record<NonNullable<KpiCardProps["accent"]>, KpiTone> = {
  * The label gets the full card width so it never truncates in dense grids.
  * Missing values render as "—", never as 0.
  */
-export function KpiCard({ label, value, format, sub, kind, icon, loading, tone, accent = "default", className, size = "md" }: KpiCardProps) {
+export function KpiCard({ label, value, format, sub, kind, icon, loading, tone, accent = "default", className, size = "md", to, linkLabel, help }: KpiCardProps) {
   const tn = tone ?? ACCENT_TO_TONE[accent];
-  return (
-    <Card className={cn("flex min-w-0 flex-col px-3.5 py-3 sm:px-5 sm:py-4", className)}>
+  const body = (
+    <>
       {(icon || kind) && (
         <div className="mb-2 flex items-center justify-between gap-1.5 sm:mb-3 sm:gap-2">
           {icon ? (
@@ -61,7 +69,11 @@ export function KpiCard({ label, value, format, sub, kind, icon, loading, tone, 
           {kind && <KindBadge kind={kind} />}
         </div>
       )}
-      <div className="break-words text-[12.5px] font-medium leading-[17px] text-ink-muted [hyphens:auto] sm:text-[13px] sm:leading-[18px]">{label}</div>
+      <div className="flex items-start gap-0.5 break-words text-[12.5px] font-medium leading-[17px] text-ink-muted [hyphens:auto] sm:text-[13px] sm:leading-[18px]">
+        <span className="min-w-0">{label}</span>
+        {help}
+        {to && <ChevronRight className="ml-auto mt-px h-4 w-4 shrink-0 text-ink-faint transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />}
+      </div>
       {loading ? (
         <>
           <Skeleton className="mt-2 h-8 w-32" />
@@ -80,6 +92,14 @@ export function KpiCard({ label, value, format, sub, kind, icon, loading, tone, 
           {sub && <div className="mt-1 break-words text-[12px] leading-[17px] text-ink-muted [hyphens:auto] sm:text-[12.5px] sm:leading-[18px]">{sub}</div>}
         </>
       )}
-    </Card>
+    </>
   );
+  const cls = cn("flex min-w-0 flex-col px-3.5 py-3 sm:px-5 sm:py-4", className);
+  if (to)
+    return (
+      <Link to={to} aria-label={linkLabel} className={cn("group rounded-xl border border-line bg-surface shadow-card card-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover", cls)}>
+        {body}
+      </Link>
+    );
+  return <Card className={cls}>{body}</Card>;
 }

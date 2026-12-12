@@ -24,6 +24,7 @@ import { fmtMoneyCompact, fmtNumber, fmtPct, fmtRatio } from "@/utils/format";
 import { arr, sortBy } from "@/utils/data";
 import type { IrregularProduct, PlanRow, Recommendation, RiskKind } from "@/types/api";
 import { dlGroup } from "@/i18n/data";
+import { ChartExpand } from "@/components/charts/ChartExpand";
 
 const KINDS: RiskKind[] = ["do_not_sell", "verify", "pack_risk", "low_demand"];
 const KIND_STYLE: Record<RiskKind, { icon: string; tone: "danger" | "warning" }> = {
@@ -194,7 +195,17 @@ export default function RiskPage() {
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1.1fr]">
             <Card>
-              <CardHeader title={t("riskPage.irregularTitle")} subtitle={t("riskPage.irregularSubtitle")} icon={<Activity className="h-4 w-4" />} actions={<KindBadge kind="historical" />} />
+              <CardHeader
+                title={t("riskPage.irregularTitle")}
+                subtitle={t("riskPage.irregularSubtitle")}
+                icon={<Activity className="h-4 w-4" />}
+                actions={
+                  <>
+                    <KindBadge kind="historical" />
+                    {irregular.length > 0 && <ChartExpand title={t("riskPage.irregularTitle")} subtitle={t("riskPage.irregularSubtitle")} option={scatterOpt} toolbar={<KindBadge kind="historical" />} />}
+                  </>
+                }
+              />
               <CardBody>{irregular.length ? <EChart option={scatterOpt} height={300} /> : !irregularSrc ? <TableSkeleton rows={6} /> : <EmptyState compact />}</CardBody>
             </Card>
             <Card className="overflow-hidden">

@@ -25,6 +25,7 @@ export function BarList({
   markerLabel,
   className,
   barClassName,
+  dense,
 }: {
   items: BarItem[];
   max?: number;
@@ -32,11 +33,13 @@ export function BarList({
   markerLabel?: string;
   className?: string;
   barClassName?: string;
+  /** Compact rows with tighter spacing (overview). */
+  dense?: boolean;
 }) {
   const m = max ?? Math.max(1e-9, ...items.map((i) => Math.max(i.value ?? 0, i.marker ?? 0)));
   const pct = (v: number | null | undefined) => `${Math.max(0, Math.min(1, (v ?? 0) / m)) * 100}%`;
   return (
-    <ul className={cn("space-y-3.5", className)}>
+    <ul className={cn(dense ? "space-y-2.5" : "space-y-3.5", className)}>
       {items.map((it) => (
         <li key={it.key}>
           <div className="flex items-center gap-2.5">
@@ -46,7 +49,7 @@ export function BarList({
                 <span className="min-w-0 truncate text-[13px] text-ink">{it.label}</span>
                 <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink">{it.display}</span>
               </div>
-              <div className="relative mt-1.5 h-1.5 rounded-full bg-ink/[0.06]">
+              <div className={cn("relative h-1.5 rounded-full bg-ink/[0.06]", dense ? "mt-1" : "mt-1.5")}>
                 <div
                   className={cn("absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out", barClassName)}
                   style={{ width: pct(it.value), background: it.color ?? color }}
@@ -60,7 +63,7 @@ export function BarList({
                   />
                 )}
               </div>
-              {it.sub && <div className="mt-1 text-[12px] text-ink-muted">{it.sub}</div>}
+              {it.sub && <div className={cn("text-[12px] text-ink-muted", dense ? "mt-0.5 leading-4" : "mt-1")}>{it.sub}</div>}
             </div>
           </div>
         </li>

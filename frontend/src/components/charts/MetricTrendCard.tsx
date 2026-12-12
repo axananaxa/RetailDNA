@@ -6,6 +6,7 @@ import { KindBadge } from "../KindBadge";
 import { ChartSkeleton, EmptyState, ErrorState } from "../States";
 import { EChart } from "./EChart";
 import { trendOption } from "./builders";
+import { ChartExpand } from "./ChartExpand";
 import { cn } from "@/utils/cn";
 
 export interface TrendMetric {
@@ -56,6 +57,15 @@ export function MetricTrendCard({
     [months, m],
   );
   const empty = !months.length || !m;
+  const switcher =
+    metrics.length > 1 ? (
+      <Segmented
+        ariaLabel={typeof title === "string" ? title : "metric"}
+        options={metrics.map((x) => ({ value: x.key, label: x.label }))}
+        value={m?.key ?? ""}
+        onChange={setKey}
+      />
+    ) : null;
   return (
     <Card className={cn("flex flex-col", className)}>
       <CardHeader
@@ -63,16 +73,23 @@ export function MetricTrendCard({
         subtitle={subtitle}
         actions={
           <>
-            {metrics.length > 1 && (
-              <Segmented
-                ariaLabel={typeof title === "string" ? title : "metric"}
-                options={metrics.map((x) => ({ value: x.key, label: x.label }))}
-                value={m?.key ?? ""}
-                onChange={setKey}
-              />
-            )}
+            {switcher}
             {extraActions}
             <KindBadge kind={kind} />
+            {!loading && !error && !empty && (
+              <ChartExpand
+                title={title}
+                subtitle={[typeof subtitle === "string" ? subtitle : null, m?.unit ? `${m.label}, ${m.unit}` : m?.label].filter(Boolean).join(" · ")}
+                option={option}
+                toolbar={
+                  <>
+                    {switcher}
+                    <KindBadge kind={kind} />
+                  </>
+                }
+                note={footer}
+              />
+            )}
           </>
         }
       />

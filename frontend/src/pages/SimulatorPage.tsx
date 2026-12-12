@@ -25,7 +25,8 @@ import { EChart } from "@/components/charts/EChart";
 import { axisCommon, baseTooltip, chartColors, legendCommon } from "@/components/charts/theme";
 import { OutletCombobox } from "@/features/outlets/OutletCombobox";
 import { PacksMeter } from "@/features/recommendations/RecommendationList";
-import { fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtProb, fmtQty, fmtPcs, fmtUnits } from "@/utils/format";
+import { fmtKg, fmtMoney, fmtMoneyCompact, fmtNumber, fmtPct, fmtProb, fmtQty, fmtPcs, fmtUnits, units } from "@/utils/format";
+import { useToast } from "@/components/ui/toast";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import type { OutletProduct, SimulateItem, SimulateRequest, SimulateResponse } from "@/types/api";
@@ -107,6 +108,16 @@ function ComparisonChart({ result }: { result: SimulateResponse }) {
   return <EChart option={option} height={150} />;
 }
 
+function Best({ on }: { on: boolean }) {
+  const t = useT();
+  if (!on) return null;
+  return (
+    <span className="mr-1 inline-flex h-[18px] items-center rounded-full bg-success-soft px-1.5 align-middle text-[10.5px] font-semibold text-success-strong">
+      {t("sim.best")}
+    </span>
+  );
+}
+
 function HowItWorks() {
   const t = useT();
   const steps = [t("sim.step1"), t("sim.step2"), t("sim.step3")];
@@ -138,14 +149,25 @@ function BeforeAfter({ result }: { result: SimulateResponse }) {
   const b = result.baseline;
   const tot = result.totals;
   const addedSkus = arr<SimulateItem>(result.items).filter((i) => i.eligible).length;
+  /**
+   * Compact formats hide small changes ("11 тыс шт → 11 тыс шт, +174 шт"). If before and after look the same
+   * in compact form, both are shown at full precision from the exact API numbers (no reconstruction from labels).
+   */
+  const pair = (before: number, after: number, compact: (n: number) => string, full: (n: number) => string) =>
+    compact(before) === compact(after) ? [full(before), full(after)] : [compact(before), compact(after)];
+  const rel = (d: number, base: number) => (base > 0 && d > 0 ? ` (${fmtPct(d / base, d / base < 0.01 ? 2 : 1)})` : "");
+  const fullKg = (n: number) => `${fmtQty(n)}\u202F${units().kg}`;
+  const [aB, aA] = pair(b.amount_month, b.amount_month + tot.amount_kzt, fmtMoneyCompact, fmtMoney);
+  const [uB, uA] = pair(b.units_month, b.units_month + tot.units, (n) => fmtUnits(n, true), (n) => fmtUnits(n));
+  const [kB, kA] = pair(b.kg_month, b.kg_month + tot.kg, fmtKg, fullKg);
   const rows = [
-    { label: t("common.amount"), before: fmtMoneyCompact(b.amount_month), after: fmtMoneyCompact(b.amount_month + tot.amount_kzt), delta: `+${fmtMoneyCompact(tot.amount_kzt)}` },
-    { label: t("common.units"), before: fmtUnits(b.units_month, true), after: fmtUnits(b.units_month + tot.units, true), delta: `+${fmtUnits(tot.units, true)}` },
-    { label: t("common.kg"), before: fmtKg(b.kg_month), after: fmtKg(b.kg_month + tot.kg), delta: `+${fmtKg(tot.kg)}` },
+    { label: t("common.amount"), before: aB, after: aA, delta: `+${tot.amount_kzt >= 1e4 ? fmtMoneyCompact(tot.amount_kzt) : fmtMoney(tot.amount_kzt)}${rel(tot.amount_kzt, b.amount_month)}` },
+    { label: t("common.units"), before: uB, after: uA, delta: `+${fmtUnits(tot.units)}${rel(tot.units, b.units_month)}` },
+    { label: t("common.kg"), before: kB, after: kA, delta: `+${fmtKg(tot.kg)}${rel(tot.kg, b.kg_month)}` },
     { label: "SKU", before: fmtNumber(b.n_skus), after: fmtNumber(b.n_skus + addedSkus), delta: `+${fmtNumber(addedSkus)}` },
   ];
   return (
-    <div className="overflow-hidden rounded-lg border border-line">
+    <div className="overflow-hidden rounded-lg border border-line" data-before-after>
       <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 border-b border-line bg-subtle px-3 py-2.5 sm:px-4 text-[12px] font-medium text-ink-muted sm:gap-x-8">
         <span />
         <span className="flex flex-col items-end gap-1 text-right sm:flex-row sm:items-center sm:gap-1.5">
@@ -162,7 +184,10 @@ function BeforeAfter({ result }: { result: SimulateResponse }) {
           <span className="text-right text-[14px] font-medium tabular-nums text-ink-soft">{r.before}</span>
           <ArrowRight className="h-4 w-4 text-ink-faint" aria-hidden />
           <span className="text-right">
-            <span className="block text-[14px] font-bold tabular-nums text-ink">{r.after}</span>
+            {/* key = value: the highlight replays only when the API returns a new number */}
+            <span key={r.after} className="-mx-1 block animate-value-flash rounded px-1 text-[14px] font-bold tabular-nums text-ink">
+              {r.after}
+            </span>
             <span className="block text-[12px] font-medium tabular-nums text-scenario">{r.delta}</span>
           </span>
         </div>
@@ -180,7 +205,6 @@ export default function SimulatorPage() {
   const sim = useSimulate();
   const [selected, setSelected] = useState<string[]>(() => (urlSkus ? urlSkus.split(",").filter(Boolean).slice(0, MAX) : []));
   const [saved, setSaved] = useState<SavedScenario[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
   const seq = useRef(0);
 
   // Reset selection when the outlet changes (except for the initial deep link).
@@ -261,16 +285,41 @@ export default function SimulatorPage() {
     return c;
   }, [items]);
 
+  const toast = useToast();
   const saveScenario = () => {
     if (!fresh || !outletId) return;
+    const skuIds = [...(sim.variables?.sku_ids ?? selected)];
+    const sig = `${outletId}|${[...skuIds].sort().join(",")}`;
+    if (saved.some((x) => `${x.outletId}|${[...x.skuIds].sort().join(",")}` === sig)) {
+      toast.show({ tone: "info", key: "sim-save", title: t("toast.scenarioDuplicate") });
+      return;
+    }
     if (saved.length >= 3) {
-      setNotice(t("sim.limitReached"));
+      toast.show({ tone: "warning", key: "sim-save", title: t("sim.limitReached"), description: t("toast.scenarioLimitHint") });
       return;
     }
     seq.current += 1;
-    setSaved((s) => [...s, { id: seq.current, outletId, skuIds: [...(sim.variables?.sku_ids ?? selected)], result: fresh }]);
-    setNotice(null);
+    setSaved((s) => [...s, { id: seq.current, outletId, skuIds, result: fresh }]);
+    toast.show({
+      tone: "success",
+      key: "sim-save",
+      title: t("toast.scenarioSaved", { n: saved.length + 1 }),
+      description: `${outletId} · ${skuIds.length} SKU · +${fmtMoneyCompact(fresh.totals.amount_kzt)}${t("common.perMonthShort")}`,
+    });
   };
+  type TotKey = keyof SimulateResponse["totals"];
+  /** Marks the best saved scenario per metric (only when ≥2 are saved and values differ). */
+  const best = (sc: SavedScenario, k: TotKey, dir: "max" | "min") => {
+    if (saved.length < 2) return false;
+    const vals = saved.map((x) => x.result.totals[k]);
+    const target = dir === "max" ? Math.max(...vals) : Math.min(...vals);
+    return vals.some((v) => v !== target) && sc.result.totals[k] === target;
+  };
+  const removeScenario = (id: number, label: string) => {
+    setSaved((xs) => xs.filter((x) => x.id !== id));
+    toast.show({ tone: "info", key: `sim-remove-${id}`, title: t("toast.scenarioRemoved", { name: label }) });
+  };
+
 
   const disclaimer = result?.disclaimer || t("sim.disclaimerFallback");
 
@@ -421,10 +470,10 @@ export default function SimulatorPage() {
               <Card>
                 <CardHeader
                   title={t("sim.resultsTitle")}
-                  subtitle={`${t("sim.baseline")}: ${fmtMoney(result.baseline.amount_month)} · ${fmtUnits(result.baseline.units_month, true)}${t("common.perMonthShort")}`}
+                  subtitle={`${t("sim.baseline")}: ${fmtMoney(result.baseline.amount_month)} · ${fmtUnits(result.baseline.units_month)}${t("common.perMonthShort")}`}
                   icon={<CheckCircle2 className="h-4 w-4" />}
                   actions={
-                    <Button size="sm" variant="primary" onClick={saveScenario} disabled={!fresh || saved.length >= 3}>
+                    <Button size="sm" variant="primary" onClick={saveScenario} disabled={!fresh}>
                       <Bookmark className="h-3.5 w-3.5" aria-hidden /> {t("sim.save")}
                     </Button>
                   }
@@ -433,7 +482,6 @@ export default function SimulatorPage() {
                   <BeforeAfter result={result} />
                   <div>
                     <ComparisonChart result={result} />
-                    {notice && <div className="mt-2 text-[12.5px] text-warning-strong" role="status">{notice}</div>}
                   </div>
                 </CardBody>
               </Card>
@@ -528,8 +576,13 @@ export default function SimulatorPage() {
       )}
 
       {saved.length > 0 && (
-        <Card className="overflow-hidden">
-          <CardHeader title={t("sim.compare")} subtitle={t("sim.savedHint")} actions={<KindBadge kind="scenario" />} className="pb-3" />
+        <Card className="overflow-hidden" id="saved-scenarios">
+          <CardHeader
+            title={t("sim.compare")}
+            subtitle={saved.length > 1 ? `${t("sim.savedHint")} · ${t("sim.bestHint")}` : t("sim.savedHint")}
+            actions={<KindBadge kind="scenario" />}
+            className="pb-3"
+          />
           <div className="grid grid-cols-1 gap-3 px-5 pb-5 md:grid-cols-3">
             <AnimatePresence>
               {saved.map((s, idx) => (
@@ -551,21 +604,29 @@ export default function SimulatorPage() {
                       </Link>
                       <span className="text-[12px] text-ink-muted"> · {s.skuIds.length} SKU</span>
                     </div>
-                    <Button size="icon-sm" variant="tertiary" aria-label={t("sim.remove")} onClick={() => setSaved((xs) => xs.filter((x) => x.id !== s.id))}>
+                    <Button size="icon-sm" variant="tertiary" aria-label={t("sim.remove")} onClick={() => removeScenario(s.id, `${t("sim.scenario")} ${idx + 1}`)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                   <dl className="mt-3 grid grid-cols-2 gap-y-1.5 text-[12.5px]">
                     <dt className="text-ink-muted">{t("sim.totalAmount")}</dt>
-                    <dd className="text-right font-semibold tabular-nums text-scenario">{fmtMoneyCompact(s.result.totals.amount_kzt)}</dd>
+                    <dd className="text-right font-semibold tabular-nums text-scenario">
+                      <Best on={best(s, "amount_kzt", "max")} /> {fmtMoneyCompact(s.result.totals.amount_kzt)}
+                    </dd>
                     <dt className="text-ink-muted">{t("sim.totalUnits")}</dt>
                     <dd className="text-right tabular-nums">{fmtPcs(s.result.totals.units)}</dd>
                     <dt className="text-ink-muted">{t("sim.expectedValue")}</dt>
-                    <dd className="text-right tabular-nums">{fmtMoneyCompact(s.result.totals.expected_value_kzt)}</dd>
+                    <dd className="text-right tabular-nums">
+                      <Best on={best(s, "expected_value_kzt", "max")} /> {fmtMoneyCompact(s.result.totals.expected_value_kzt)}
+                    </dd>
                     <dt className="text-ink-muted">{t("sim.minPackCost")}</dt>
-                    <dd className="text-right tabular-nums">{fmtMoneyCompact(s.result.totals.min_pack_cost_kzt)}</dd>
+                    <dd className="text-right tabular-nums">
+                      <Best on={best(s, "min_pack_cost_kzt", "min")} /> {fmtMoneyCompact(s.result.totals.min_pack_cost_kzt)}
+                    </dd>
                     <dt className="text-ink-muted">{t("sim.highRisk")}</dt>
-                    <dd className="text-right tabular-nums">{fmtNumber(s.result.totals.high_risk)}</dd>
+                    <dd className="text-right tabular-nums">
+                      <Best on={best(s, "high_risk", "min")} /> {fmtNumber(s.result.totals.high_risk)}
+                    </dd>
                     <dt className="text-ink-muted">{t("sim.baseline")}</dt>
                     <dd className="text-right tabular-nums text-ink-soft">{fmtMoneyCompact(s.result.baseline.amount_month)}</dd>
                   </dl>

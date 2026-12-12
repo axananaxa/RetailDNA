@@ -31,6 +31,7 @@ import { arr, num } from "@/utils/data";
 import type { Forecast, ForecastHistoryPoint, ModelLargestError, ProductRow } from "@/types/api";
 import { dlCategory, dlGroup, dlLocality, dlType } from "@/i18n/data";
 import { usePeriods } from "@/hooks/usePeriods";
+import { ChartExpand } from "@/components/charts/ChartExpand";
 
 function validationUnits(v: Forecast["validation_actual"]): number | null {
   if (v == null) return null;
@@ -373,7 +374,18 @@ function ForecastResult({ f, fetching }: { f: Forecast; fetching: boolean }) {
         <CardHeader
           title={t("forecast.historyTitle")}
           subtitle={t("forecast.historySubtitle", { group: dlGroup(f.product.group) })}
-          actions={<KindBadge kind="historical" />}
+          actions={
+            <>
+              <KindBadge kind="historical" />
+              <ChartExpand
+                title={t("forecast.historyTitle")}
+                subtitle={t("forecast.historySubtitle", { group: dlGroup(f.product.group) })}
+                option={historyOpt}
+                toolbar={<KindBadge kind="historical" />}
+                note={t("forecast.historyNote")}
+              />
+            </>
+          }
         />
         <CardBody>
           {historyOpt ? <EChart option={historyOpt} height={280} ariaLabel={t("forecast.historyTitle")} /> : <EmptyState compact />}

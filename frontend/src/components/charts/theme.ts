@@ -39,7 +39,10 @@ export const FONT = '"Inter Variable", Inter, system-ui, -apple-system, "Segoe U
 
 export const baseTooltip = {
   trigger: "axis" as const,
+  // Touch screens: a tap shows the tooltip (hover alone is not available).
+  triggerOn: "mousemove|click" as const,
   confine: true,
+  transitionDuration: 0.15,
   backgroundColor: "#FFFFFF",
   borderColor: c.line,
   borderWidth: 1,

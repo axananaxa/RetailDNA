@@ -1,19 +1,25 @@
-import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useRef, useState } from "react";
 import type { OutletProduct } from "@/types/api";
 import { useT, type TKey } from "@/i18n";
 import { STATUS_CELL, STATUS_ORDER } from "@/components/StatusBadge";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GroupIcon } from "@/components/GroupIcon";
 import { STATUS_ICON } from "@/components/StatusBadge";
-import { fmtDate, fmtMoney, fmtQty } from "@/utils/format";
+import { fmtDate, fmtMoney, fmtNumber, fmtPcs, fmtQty } from "@/utils/format";
+import { Badge } from "@/components/ui/badge";
+import { RiskBadge } from "@/components/RiskBadge";
+import { HelpTip } from "@/components/HelpTip";
+import { ProductQuickView } from "@/features/products/ProductQuickView";
 import { cn } from "@/utils/cn";
 import { dlCategory, dlGroup } from "@/i18n/data";
 
-/** 40-SKU matrix grouped by product group, colored by status. Click → forecast lab. */
+/** 40-SKU matrix grouped by product group, colored by status. Click → quick product card (with a link to the forecast for this outlet). */
 export function ProductMatrix({ products, outletId }: { products: OutletProduct[]; outletId: string }) {
   const t = useT();
-  const navigate = useNavigate();
+  const [qv, setQv] = useState<OutletProduct | null>(null);
+  const qvRef = useRef<OutletProduct | null>(null);
+  if (qv) qvRef.current = qv;
+  const q = qv ?? qvRef.current;
   const grouped = useMemo(() => {
     const m = new Map<string, OutletProduct[]>();
     products.forEach((p) => {
@@ -81,10 +87,11 @@ export function ProductMatrix({ products, outletId }: { products: OutletProduct[
                 >
                   <button
                     type="button"
-                    onClick={() => navigate(`/forecast?outlet_id=${encodeURIComponent(outletId)}&sku_id=${encodeURIComponent(p.sku_id)}`)}
+                    onClick={() => setQv(p)}
+                    aria-haspopup="dialog"
                     aria-label={`${p.sku_name}: ${t(`status.${p.status}` as TKey)}, ${fmtQty(p.units)} ${t("forecast.unitsAxis")}`}
                     className={cn(
-                      "group flex min-h-[60px] flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-[transform,box-shadow] duration-150 hover:-translate-y-px hover:shadow-raised",
+                      "card-interactive group flex min-h-[60px] flex-col justify-between rounded-lg border px-2.5 py-2 text-left",
                       STATUS_CELL[p.status] ?? "border-line bg-surface",
                     )}
                   >
@@ -103,6 +110,34 @@ export function ProductMatrix({ products, outletId }: { products: OutletProduct[
           </div>
         ))}
       </div>
+      {q && (
+        <ProductQuickView
+          open={!!qv}
+          onOpenChange={(o) => !o && setQv(null)}
+          skuId={q.sku_id}
+          name={q.sku_name}
+          group={q.group}
+          category={q.category}
+          categoryLabel={q.category_label}
+          outletId={outletId}
+          badges={
+            <>
+              <Badge tone="outline" className="h-6">
+                {t("productQv.status")}: {t(`status.${q.status}` as TKey)}
+              </Badge>
+              {q.risk && <RiskBadge risk={q.risk} />}
+            </>
+          }
+          facts={[
+            { label: q.kind === "forecast" ? t("productQv.pairForecast") : t("productQv.pairActual"), value: fmtQty(q.units), kind: q.kind },
+            { label: t("productQv.pairAmount"), value: fmtMoney(q.amount_kzt), kind: q.kind },
+            { label: t("common.price"), value: fmtMoney(q.price_kzt) },
+            { label: t("common.minPack"), value: fmtPcs(q.min_pack), help: <HelpTip term="minPack" /> },
+            { label: t("common.lastShipment"), value: q.last_shipment ? fmtDate(q.last_shipment) : null, kind: "historical" },
+            { label: t("common.nShipments"), value: q.n_shipments ? fmtNumber(q.n_shipments) : null, kind: "historical" },
+          ]}
+        />
+      )}
     </div>
   );
 }

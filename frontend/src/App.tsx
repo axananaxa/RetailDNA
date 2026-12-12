@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import { I18nProvider } from "./i18n";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { ToastProvider } from "./components/ui/toast";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ApiError } from "./services/api";
 
@@ -42,6 +43,7 @@ export function App() {
       <I18nProvider>
         <MotionConfig reducedMotion="user">
           <TooltipProvider delayDuration={250}>
+            <ToastProvider>
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
               <Routes>
                 <Route element={<AppLayout />}>
@@ -62,6 +64,7 @@ export function App() {
                 </Route>
               </Routes>
             </BrowserRouter>
+            </ToastProvider>
           </TooltipProvider>
         </MotionConfig>
       </I18nProvider>

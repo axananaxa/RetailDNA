@@ -58,6 +58,25 @@
   .num {
     font-variant-numeric: tabular-nums;
   }
+  /* Interactive card: only for cards that navigate or open something. Lift ≤ 2 px, softer shadow, stronger border. */
+  .card-interactive {
+    @apply cursor-pointer transition-[transform,box-shadow,border-color] duration-150 ease-out;
+  }
+  .card-interactive:focus-visible {
+    @apply -translate-y-0.5 border-line-strong shadow-hover;
+  }
+  @media (hover: hover) {
+    .card-interactive:hover {
+      @apply -translate-y-0.5 border-line-strong shadow-hover;
+    }
+  }
+  .card-interactive:active {
+    @apply translate-y-0 shadow-card duration-100;
+  }
+  /* Bottom sheets / fixed bars respect the iPhone home indicator. */
+  .pb-safe {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

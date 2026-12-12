@@ -3,7 +3,7 @@ import { CircleHelp, Languages } from "lucide-react";
 import { useI18n, type TKey } from "@/i18n";
 import { cn } from "@/utils/cn";
 
-export type HelpTerm = "sku" | "logmae" | "wape" | "oof" | "baseline" | "minPack" | "pPack" | "expectedValue" | "interval" | "ka";
+export type HelpTerm = "sku" | "logmae" | "wape" | "oof" | "baseline" | "minPack" | "pPack" | "expectedValue" | "interval" | "ka" | "factForecast" | "dns";
 
 /**
  * Compact explanation of a technical term. Opens on click / tap / Enter (not hover-only),
@@ -19,7 +19,7 @@ export function HelpTip({ term, className }: { term: HelpTerm; className?: strin
           type="button"
           aria-label={t("help.whatIs", { term: title })}
           className={cn(
-            "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle text-ink-muted transition-colors duration-150 hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover",
+            "relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle after:absolute after:-inset-3 after:content-[''] sm:after:-inset-1.5 text-ink-muted transition-colors duration-150 hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover",
             className,
           )}
           onClick={(e) => e.stopPropagation()}

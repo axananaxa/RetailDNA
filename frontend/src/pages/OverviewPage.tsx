@@ -53,16 +53,16 @@ function ActionTile({
   return (
     <Link
       to={to}
-      className="group flex min-w-0 flex-col rounded-lg border border-line bg-surface p-3 transition-colors sm:p-4 duration-150 hover:border-line-strong hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover"
+      className="card-interactive group flex min-w-0 flex-col rounded-lg border border-line bg-surface p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-hover sm:px-4 sm:py-3"
     >
       <span className="flex items-center justify-between gap-2">
-        <span className={cn("flex h-8 w-8 items-center justify-center rounded-lg", iconTone)} aria-hidden>
+        <span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", iconTone)} aria-hidden>
           {icon}
         </span>
         {kind ? <KindBadge kind={kind} withHint={false} /> : <ChevronRight className="h-4 w-4 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />}
       </span>
-      <span className="mt-2 break-words text-[12.5px] font-medium leading-[17px] text-ink-muted [hyphens:auto] sm:mt-3 sm:text-[13px] sm:leading-[18px]">{label}</span>
-      <span className="mt-1 text-[20px] font-bold leading-[26px] tracking-[-0.02em] tabular-nums text-ink sm:text-[26px] sm:leading-8">{value}</span>
+      <span className="mt-2 break-words text-[12.5px] font-medium leading-[17px] text-ink-muted [hyphens:auto] sm:text-[13px] sm:leading-[18px]">{label}</span>
+      <span className="mt-0.5 text-[20px] font-bold leading-[26px] tracking-[-0.02em] tabular-nums text-ink sm:text-[24px] sm:leading-[30px]">{value}</span>
       {sub && <span className="mt-0.5 break-words text-[12px] leading-[17px] text-ink-muted [hyphens:auto] sm:text-[12.5px] sm:leading-[18px]">{sub}</span>}
     </Link>
   );
@@ -86,7 +86,7 @@ function ActionPlan({ k, loading, month, forecast }: { k: OverviewKpis | undefin
         {loading ? (
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-[132px] rounded-lg" />
+              <Skeleton key={i} className="h-[112px] rounded-lg" />
             ))}
           </div>
         ) : !k ? (
@@ -128,8 +128,13 @@ function ActionPlan({ k, loading, month, forecast }: { k: OverviewKpis | undefin
             />
           </div>
         )}
-        {month && forecast && <p className="mt-3 text-[12.5px] leading-[18px] text-ink-soft">{t("overview.planPeriods", { placement: month, forecast })}</p>}
-        <p className="mt-1.5 text-[12.5px] leading-[18px] text-ink-muted">{t("overview.planNote")}</p>
+        <div className="mt-3 flex items-start gap-1 text-[12.5px] leading-[18px] text-ink-muted">
+          <p>
+            {month && forecast && <span className="text-ink-soft">{t("overview.planPeriods", { placement: month, forecast })} </span>}
+            {t("overview.planNote")}
+          </p>
+          <HelpTip term="factForecast" />
+        </div>
       </CardBody>
     </Card>
   );
@@ -218,7 +223,7 @@ function Opportunities({ items, loading }: { items: Recommendation[]; loading: b
               <li key={`${r.outlet_id}-${r.sku_id}`}>
                 <Link
                   to={`/forecast?outlet_id=${encodeURIComponent(r.outlet_id)}&sku_id=${encodeURIComponent(r.sku_id)}`}
-                  className="group grid grid-cols-[20px_32px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 transition-colors hover:bg-subtle sm:px-6 md:grid-cols-[20px_32px_minmax(0,1fr)_64px_88px_100px_16px]"
+                  className="group grid grid-cols-[20px_32px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-subtle sm:px-6 md:grid-cols-[20px_32px_minmax(0,1fr)_64px_88px_100px_16px]"
                 >
                   <span className="text-[12px] font-medium tabular-nums text-ink-muted">{i + 1}</span>
                   <GroupIcon group={r.group} />
@@ -339,10 +344,10 @@ export default function OverviewPage() {
 
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader title={t("overview.title")} subtitle={t("overview.subtitle")} />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 [&>*:nth-child(2)]:[animation-delay:40ms] [&>*:nth-child(3)]:[animation-delay:80ms] [&>*]:animate-fade-in">
         <KpiCard
           className="col-span-2 sm:col-span-1"
           loading={isLoading}
@@ -353,6 +358,7 @@ export default function OverviewPage() {
           value={k?.hist_amount_kzt}
           format={fmtMoneyCompact}
           sub={k ? t("overview.kpiHist12Sub", { n: fmtMoneyCompact(k.monthly_avg_amount_kzt), units: fmtUnits(k.hist_units, true) }) : undefined}
+          help={<HelpTip term="factForecast" />}
         />
         <KpiCard
           loading={isLoading}
@@ -361,6 +367,8 @@ export default function OverviewPage() {
           value={k?.active_outlets}
           format={(n) => fmtNumber(n)}
           sub={k ? t("overview.kpiActiveSub", { n: fmtNumber(k.outlets) }) : undefined}
+          to="/outlets"
+          linkLabel={t("overview.openOutlets")}
         />
         <KpiCard
           loading={isLoading}
@@ -369,6 +377,8 @@ export default function OverviewPage() {
           value={k?.current_pairs}
           format={(n) => fmtNumber(n)}
           sub={k ? t("overview.kpiAssortmentSub", { skus: fmtNumber(k.skus), reps: fmtNumber(k.reps) }) : undefined}
+          to="/products"
+          linkLabel={t("overview.openProducts")}
         />
       </div>
 
@@ -382,7 +392,7 @@ export default function OverviewPage() {
           months={monthly.map((m) => m.month)}
           metrics={trendMetrics}
           loading={isLoading}
-          height={300}
+          height={260}
           footer={
             <div className="space-y-2 border-t border-line pt-3">
               {period && (
@@ -413,6 +423,7 @@ export default function OverviewPage() {
               <Skeleton className="h-56 w-full" />
             ) : groups.length ? (
               <BarList
+                dense
                 max={Math.max(...groups.map((g) => g.share))}
                 items={groups.map((g, i) => ({
                   key: g.group,
@@ -436,6 +447,7 @@ export default function OverviewPage() {
               <Skeleton className="h-56 w-full" />
             ) : types.length ? (
               <BarList
+                dense
                 items={types.map((x) => ({
                   key: x.type,
                   label: dlType(x.type),
