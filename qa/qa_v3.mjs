@@ -346,7 +346,7 @@ await check("Пояснения терминов открываются по к�
   return `кнопок-пояснений на странице: ${n}`;
 });
 
-writeFileSync(new URL("../qa_v3_leaks.json", import.meta.url), JSON.stringify(leakReport, null, 2));
+writeFileSync(SHOTS + "/qa_v3_leaks.json", JSON.stringify(leakReport, null, 2));
 console.log(results.join("\n"));
 console.log(`\nconsole/page errors: ${errors.length}${errors.length ? "\n" + errors.slice(0, 8).join("\n") : ""}`);
 await browser.close();
