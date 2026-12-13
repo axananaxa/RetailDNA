@@ -135,10 +135,13 @@ def run(data_dir: Path | None = None, out_artifacts: Path | None = None, out_sub
         th = seg.thresholds(grid, "pred_units", k)
         th_all[k] = th
         vv[f"cat{k}"] = seg.assign(vv, vv["pot_oof"], th, k)
-        k_cmp.append({"k": k, "s2_logmae": round(seg.s2_proxy(vv, f"cat{k}"), 4)})
+        gcat = seg.assign(grid, grid["potential"], th, k)
+        k_cmp.append({"k": k, "s2_logmae": round(seg.s2_proxy(vv, f"cat{k}"), 4),
+                      "s2_logmae_large": round(seg.s2_proxy_large(grid, gcat, vv, f"cat{k}"), 4)})
     vv["cat_type"] = np.where(vv["is_key_account"] == 1, "KA", vv["type"].astype(str))
     s2_type = round(seg.s2_proxy(vv, "cat_type"), 4)
-    best_k = min(k_cmp, key=lambda r: r["s2_logmae"])["k"]
+    # v1.5: k is chosen by the large-cell proxy (closer to the official S2; see segmentation.s2_proxy_large, E18)
+    best_k = min(k_cmp, key=lambda r: r["s2_logmae_large"])["k"]
     grid["category"] = seg.assign(grid, grid["potential"], th_all[best_k], best_k)
     cat_desc = seg.describe(grid, "category", "potential", best_k, h.outlets, h.skus)
     log(f"segmentation: k={best_k} {k_cmp} (type baseline {s2_type})", t0)

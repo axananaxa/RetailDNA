@@ -50,9 +50,10 @@ def render_method(rep: dict, cat_desc: pd.DataFrame, best_k: int, plan: pd.DataF
 
     ex = cat_desc[cat_desc["sku_id"] == EXAMPLE_SKU]
     name = ex["sku_name"].iloc[0] if len(ex) else EXAMPLE_SKU
-    kc = ", ".join(f"{x['k']}: {_f(x['s2_logmae'])}" for x in seg["k_comparison"])
+    kc = ", ".join(f"{x['k']}: {_f(x.get('s2_logmae_large', x['s2_logmae']))}" for x in seg["k_comparison"])
     a(f"**3. Категории.** Для каждого товара: **KA** — сети отдельно; остальные — {best_k} категорий A…{'ABCDEF'[best_k - 1]} по "
-      f"потенциалу товара в точке (факт для стоящих пар, прогноз для остальных). Ошибка «медиана категории» на val при k = {kc} "
+      f"потенциалу товара в точке (факт для стоящих пар, прогноз для остальных). Ошибка «медиана всей категории» "
+      f"(как у жюри: медиана по всем парам категории, сверка с фактом val) при k = {kc}; k выбран по ней "
       f"(категории по типу точки — {_f(seg['type_categories_s2_logmae'])}). Пример — **{name}**: "
       + "; ".join(f"{r.code} — {_short(r.description).split(':', 1)[-1].strip()}, напр. {r.example_outlet}" for r in ex.itertuples()) + ".\n")
 

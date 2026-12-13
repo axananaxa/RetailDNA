@@ -54,6 +54,35 @@ def assign(grid: pd.DataFrame, pot: pd.Series, th: dict, k: int) -> np.ndarray:
     return out
 
 
+def s2_proxy_large(grid: pd.DataFrame, grid_cat: np.ndarray, val_df: pd.DataFrame, cat_col: str,
+                   pot_col: str = "potential") -> float:
+    """S2 proxy closer to the official rule (v1.5, experiment E18).
+
+    The jury predicts a pair by the median TRUE potential of its whole category (hundreds of pairs, no sampling noise).
+    Here: median of the potential estimate over all non-validation grid pairs of the same SKU × category, a per-SKU
+    scale shift aligned to val actuals leave-one-out, scored as LogMAE against the val actuals (OOF potentials for val).
+    The leave-one-out SKU×category proxy above uses ~50/k val pairs per cell and therefore penalises larger k by
+    estimation noise (E18: it picks k = 5 while both low-noise proxies pick k = 6, Δ −0.009, CI excludes 0).
+    """
+    keys = set(zip(val_df["outlet_id"].astype(str), val_df["sku_id"].astype(str)))
+    not_val = np.array([(o, s_) not in keys for o, s_ in zip(grid["outlet_id"].astype(str), grid["sku_id"].astype(str))])
+    lp = np.log1p(grid[pot_col].to_numpy())
+    med = (pd.DataFrame({"sku": grid["sku_id"].astype(str).to_numpy()[not_val], "cat": grid_cat[not_val], "lp": lp[not_val]})
+           .groupby(["sku", "cat"])["lp"].median().to_dict())
+    ly = np.log1p(val_df["y"].to_numpy())
+    sku = val_df["sku_id"].astype(str).to_numpy()
+    m = np.array([med.get((s_, c), np.nan) for s_, c in zip(sku, val_df[cat_col].astype(str))])
+    m = np.where(np.isnan(m), np.nanmedian(m), m)
+    resid = ly - m
+    adj = np.zeros(len(val_df))
+    for s_ in np.unique(sku):
+        idx = np.where(sku == s_)[0]
+        for i in idx:
+            o = idx[idx != i]
+            adj[i] = np.median(resid[o]) if len(o) else 0.0
+    return float(np.abs(m + adj - ly).mean())
+
+
 def s2_proxy(val_df: pd.DataFrame, cat_col: str) -> float:
     """Leave-one-out category-median prediction of val actuals (log MAE)."""
     ly = np.log1p(val_df["y"].to_numpy())
