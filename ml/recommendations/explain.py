@@ -73,7 +73,7 @@ def _u(lq) -> float:
 def concept_text(k: str, r) -> str:
     t = str(r["type"])
     if k == "type_sku":
-        return (f"В точках типа «{t}», где товар уже стоит, он продаётся в среднем по ~{_fmt(_u(r['skut_lq']))} шт/мес; "
+        return (f"В точках типа «{t}», где товар уже стоит, его отгрузки — в среднем ~{_fmt(_u(r['skut_lq']))} шт/мес; "
                 f"стоит в {_pct(r['skut_pen'])} таких точек")
     if k == "outlet_scale":
         if pd.isna(r.get("oe")):
@@ -93,7 +93,7 @@ def concept_text(k: str, r) -> str:
         if pd.isna(r.get("knn_lq")):
             return "Среди 30 самых похожих точек товар нигде не стоит"
         return (f"У 30 самых похожих точек товар стоит в {_pct(r['knn_rate'])} случаев, "
-                f"продажи ~{_fmt(_u(r['knn_lq']))} шт/мес")
+                f"отгрузки ~{_fmt(_u(r['knn_lq']))} шт/мес")
     if k == "intro":
         if pd.isna(r.get("intro_t_lq")):
             return "Прошлых постановок этого товара в такие точки почти не было"
@@ -133,7 +133,8 @@ def drivers(r, top: int = 4) -> list[dict]:
 def reason_new(r) -> str:
     d = drivers(r, top=1)[0]
     return (f"{r['sku_name']} в {r['type']} {r['outlet_id']}: ждём ~{_fmt(r['pred_units'])} шт/мес "
-            f"(~{_fmt(r['pred_units'] * r['price_kzt'])} ₸); {d['text'][0].lower() + d['text'][1:]}; "
+            # same rule as amount_kzt in the plan: tenge from units rounded to 0.1 (CLAUDE.md)
+            f"(~{_fmt(round(float(r['pred_units']), 1) * r['price_kzt'])} ₸); {d['text'][0].lower() + d['text'][1:]}; "
             f"партия {int(r['min_pack'])} шт уходит за 2 мес в {p_text(r['p_pack'])} сценариев ошибки модели (оценка, не гарантия).")
 
 

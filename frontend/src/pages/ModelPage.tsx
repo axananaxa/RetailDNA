@@ -26,6 +26,7 @@ import type { ModelBreakdown, ModelEntry, ModelLargestError, ModelReport } from 
 import { dlFeature, dlGroup, dlModel, dlType } from "@/i18n/data";
 import { ApiTextNote, HelpTip } from "@/components/HelpTip";
 import { ChartExpand } from "@/components/charts/ChartExpand";
+import { useExplainedByLgbmPart } from "@/hooks/useExplainScope";
 
 type MetricKey = "logmae" | "ratio_x" | "wape" | "within30" | "pred_actual";
 const METRICS: { key: MetricKey; label: string; pct?: boolean; lowerBetter?: boolean }[] = [
@@ -163,6 +164,7 @@ function Glossary({ n }: { n?: number | null }) {
 
 export default function ModelPage() {
   const t = useT();
+  const lgbmPart = useExplainedByLgbmPart();
   const { get, set } = useUrlParams();
   const tabParam = get("tab") as ModelTab;
   const tab: ModelTab = TABS.includes(tabParam) ? tabParam : "quality";
@@ -207,8 +209,13 @@ export default function ModelPage() {
     </Tabs>
   );
 
+  // Numeric metrics present in k_comparison (e.g. s2_logmae). None → no chart (an axis-less chart crashes ECharts).
+  const segKeys = useMemo(
+    () => Array.from(new Set(kcomp.flatMap((r) => Object.keys(r).filter((k) => k !== "k" && typeof (r as Record<string, unknown>)[k] === "number")))),
+    [kcomp],
+  );
   const segOpt = useMemo<EChartsOption>(() => {
-    const keys = Array.from(new Set(kcomp.flatMap((r) => Object.keys(r).filter((k) => k !== "k" && typeof (r as Record<string, unknown>)[k] === "number"))));
+    const keys = segKeys;
     const chosen = report?.segmentation?.chosen_k;
     return {
       grid: { left: 4, right: 12, top: 34, bottom: 4, containLabel: true },
@@ -231,7 +238,7 @@ export default function ModelPage() {
             : undefined,
       })),
     };
-  }, [kcomp, report?.segmentation?.chosen_k]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kcomp, segKeys, report?.segmentation?.chosen_k]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const calibOpt = useMemo<EChartsOption>(
     () => ({
@@ -476,7 +483,7 @@ export default function ModelPage() {
 
         <TabsContent value="explain" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
     <Card>
-              <CardHeader title={t("model.featureImportance")} subtitle={t("model.featureSubtitle")} />
+              <CardHeader title={t("model.featureImportance")} subtitle={lgbmPart ? `${t("model.featureSubtitle")} · ${t("model.lgbmPartNote")}` : t("model.featureSubtitle")} />
               <CardBody>{features.length ? <FeatureBars features={features} /> : <EmptyState compact />}</CardBody>
             </Card>
     <Card>
@@ -547,7 +554,7 @@ export default function ModelPage() {
       <Card>
                 <CardHeader title={t("model.segmentation")} subtitle={typeof report.segmentation?.chosen_k === "number" ? t("model.chosenK", { k: report.segmentation.chosen_k }) : undefined} />
                 <CardBody>
-                  {kcomp.length ? <EChart option={segOpt} height={220} /> : <EmptyState compact />}
+                  {kcomp.length && segKeys.length ? <EChart option={segOpt} height={220} /> : <EmptyState compact />}
                   {Object.keys(segExtras).length > 0 && (
                     <div className="mt-3">
                       <GenericView data={segExtras} depth={1} />

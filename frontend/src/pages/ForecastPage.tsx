@@ -32,6 +32,7 @@ import type { Forecast, ForecastHistoryPoint, ModelLargestError, ProductRow } fr
 import { dlCategory, dlGroup, dlLocality, dlType } from "@/i18n/data";
 import { usePeriods } from "@/hooks/usePeriods";
 import { ChartExpand } from "@/components/charts/ChartExpand";
+import { useExplainedByLgbmPart } from "@/hooks/useExplainScope";
 
 function validationUnits(v: Forecast["validation_actual"]): number | null {
   if (v == null) return null;
@@ -130,6 +131,7 @@ function useOofFor(f: Forecast) {
 
 function ForecastResult({ f, fetching }: { f: Forecast; fetching: boolean }) {
   const t = useT();
+  const lgbmPart = useExplainedByLgbmPart();
   const pred = f.prediction;
   const ev = f.evidence;
   const similar = arr<NonNullable<typeof ev>["similar_outlets"][number]>(ev?.similar_outlets);
@@ -401,6 +403,7 @@ function ForecastResult({ f, fetching }: { f: Forecast; fetching: boolean }) {
               <p className="mb-3 rounded-lg border border-primary/25 bg-primary-subtle p-3.5 text-[13.5px] leading-5 text-ink">{f.explanation.summary}</p>
             )}
             <DriverList drivers={arr(f.explanation?.drivers)} />
+            {lgbmPart && <p className="mt-3 text-[12px] leading-4 text-ink-muted">{t("model.lgbmPartNote")}</p>}
           </CardBody>
         </Card>
         <Card>

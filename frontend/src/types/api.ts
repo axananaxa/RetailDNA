@@ -579,6 +579,16 @@ export interface ModelReport {
   data_quality: Record<string, unknown>;
   p_pack_calibration: { bin: string; predicted: number; observed: number; n: number }[];
   notes: string[];
+  /* Present in the real report (ML v1.1–v1.4), not listed in contract v1; optional and read defensively. */
+  generated_at?: string;
+  by_group_history?: ModelBreakdown[];
+  by_sku?: Record<string, unknown>[];
+  cv?: Record<string, unknown>;
+  p_pack_brier?: number;
+  p_pack_brier_constant?: number;
+  stale_rule_validation?: Record<string, unknown>;
+  utility_backtest?: Record<string, unknown>;
+  val_success_share?: number;
 }
 
 /* ---------- /api/supervisors ---------- */

@@ -5,6 +5,22 @@ import { useReducedMotion } from "framer-motion";
 import { echarts } from "./echarts";
 import { FONT } from "./theme";
 import { useI18n } from "@/i18n";
+import { EmptyState } from "../States";
+
+/** True if at least one series has at least one finite number (null/undefined/NaN = missing, not zero). */
+function hasNumbers(option: EChartsOption): boolean {
+  const series = (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []) as { data?: unknown[] }[];
+  if (!series.length) return true; // charts without series data (e.g. custom/graphic) are left as is
+  const finite = (v: unknown): boolean =>
+    typeof v === "number"
+      ? Number.isFinite(v)
+      : Array.isArray(v)
+        ? v.some(finite)
+        : v && typeof v === "object" && "value" in (v as object)
+          ? finite((v as { value: unknown }).value)
+          : false;
+  return series.some((s) => Array.isArray(s.data) && s.data.some(finite));
+}
 
 export interface EChartProps {
   option: EChartsOption;
@@ -31,6 +47,8 @@ export const EChart = memo(function EChart({ option, height = 280, className, on
     }),
     [option, reduce],
   );
+  // All values missing → an explicit "no data" state instead of an empty axis (and an ECharts layout error).
+  if (!hasNumbers(option)) return <div className={className} style={{ minHeight: typeof height === "number" ? Math.min(height, 160) : undefined }}><EmptyState compact /></div>;
   return (
     <div role="img" aria-label={ariaLabel} className={className}>
       <ReactEChartsCore

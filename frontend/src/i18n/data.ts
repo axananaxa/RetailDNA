@@ -57,12 +57,13 @@ export const dlCategory = (v: string | null | undefined) => dataLabel("category"
 
 /**
  * Labels that the API sends together with a STABLE ID (model `name`, feature `feature`).
- * RU always shows the label exactly as sent by the API (so an ML-side rename never shows a stale RU text);
- * KK/EN use the dictionary entry for that ID, or fall back to the API label for unknown IDs.
+ * Models: RU shows the API label as sent; KK/EN use the dictionary entry for that ID.
+ * Features: the dictionary is used in every language (incl. RU), because several ML labels say
+ * "продажи" while the data are shipments (CLAUDE.md rule). Unknown IDs fall back to the API label.
  */
 function byId(kind: "model" | "feature", id: string | null | undefined, apiLabel: string | null | undefined): string {
   const fallback = apiLabel || id || "";
-  if (!id || formatLang() === "ru") return fallback;
+  if (!id || (kind === "model" && formatLang() === "ru")) return fallback;
   const key = `data.${kind}.${id}` as TKey;
   const v = translate(formatLang(), key);
   return v === key ? fallback : v;
