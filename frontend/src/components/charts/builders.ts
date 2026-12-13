@@ -1,13 +1,82 @@
 import type { EChartsOption } from "echarts";
-import { axisCommon, baseTooltip, chartColors, legendCommon, FONT } from "./theme";
-import { fmtCompact, fmtMoney, fmtMonth, fmtNumber, fmtPct, fmtQty } from "@/utils/format";
+import { axisCommon, axisName, baseTooltip, chartColors, legendCommon, FONT } from "./theme";
+import { fmtCompact, fmtMoney, fmtMonth, fmtNumber, fmtPcs, fmtPct } from "@/utils/format";
 
-type TooltipParam = { axisValue?: string; marker?: string; seriesName?: string; value?: unknown; name?: string; percent?: number; data?: unknown };
+type TooltipParam = { axisValue?: string; marker?: string; seriesName?: string; value?: unknown; name?: string; percent?: number; data?: unknown; color?: string };
 
-const row = (p: TooltipParam, val: string) =>
-  `<div style="display:flex;justify-content:space-between;gap:16px;align-items:center"><span>${p.marker ?? ""}${p.seriesName ?? ""}</span><b style="font-variant-numeric:tabular-nums">${val}</b></div>`;
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch] as string);
 
-/** Monthly bars (amount) + line (units) on dual axes. */
+export const tipHead = (s: string) => `<div style="font-weight:600;margin-bottom:6px;color:${chartColors.ink}">${esc(s)}</div>`;
+export const tipRow = (marker: string, name: string, val: string) =>
+  `<div style="display:flex;justify-content:space-between;gap:20px;align-items:center;line-height:20px"><span style="color:${chartColors.soft}">${marker}${esc(name)}</span><b style="font-variant-numeric:tabular-nums;color:${chartColors.ink}">${esc(val)}</b></div>`;
+const row = (p: TooltipParam, val: string) => tipRow(p.marker ?? "", p.seriesName ?? "", val);
+
+/**
+ * Single-metric monthly trend: amber line with a light area (history).
+ * The value axis always starts at 0 so differences are not exaggerated.
+ */
+export function trendOption(
+  months: string[],
+  values: (number | null)[],
+  opts: { name: string; format: (v: number) => string; axisFormat?: (v: number) => string; unit?: string; color?: string },
+): EChartsOption {
+  const color = opts.color ?? chartColors.history;
+  return {
+    grid: { left: 4, right: 24, top: opts.unit ? 28 : 12, bottom: 4, containLabel: true }, // right: room for the last month label (boundaryGap: false)
+    tooltip: {
+      ...baseTooltip,
+      formatter: (ps: unknown) => {
+        const arr = ps as TooltipParam[];
+        return tipHead(fmtMonth(arr[0]?.axisValue, "full")) + arr.map((p) => row(p, opts.format(p.value as number))).join("");
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: months,
+      boundaryGap: false,
+      ...axisCommon,
+      splitLine: { show: false },
+      axisLabel: { ...axisCommon.axisLabel, formatter: (v: string) => fmtMonth(v), margin: 12 },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      ...axisCommon,
+      ...(opts.unit ? axisName(opts.unit) : {}),
+      axisLine: { show: false },
+      axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => (opts.axisFormat ?? fmtCompact)(v) },
+    },
+    series: [
+      {
+        name: opts.name,
+        type: "line",
+        data: values,
+        smooth: 0.25,
+        symbol: "circle",
+        symbolSize: 6,
+        showSymbol: true,
+        lineStyle: { width: 2.5, color },
+        itemStyle: { color, borderColor: "#fff", borderWidth: 1.5 },
+        areaStyle: {
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: `${color}2E` },
+              { offset: 1, color: `${color}00` },
+            ],
+          },
+        },
+        emphasis: { focus: "series", scale: 1.4 },
+      },
+    ],
+  };
+}
+
+/** Monthly bars (amount) + line (units) on dual axes. Kept for compatibility. */
 export function monthlyAmountUnitsOption(
   months: string[],
   amount: (number | null)[],
@@ -15,34 +84,30 @@ export function monthlyAmountUnitsOption(
   opts: { amountLabel: string; unitsLabel: string; barColor?: string; lineColor?: string },
 ): EChartsOption {
   return {
-    grid: { left: 8, right: 8, top: 36, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 4, top: 36, bottom: 4, containLabel: true },
     legend: { ...legendCommon, top: 0, left: 0 },
     tooltip: {
       ...baseTooltip,
       formatter: (ps: unknown) => {
         const arr = ps as TooltipParam[];
-        const head = `<div style="font-weight:600;margin-bottom:4px">${fmtMonth(arr[0]?.axisValue, "full")}</div>`;
         return (
-          head +
-          arr
-            .map((p) => row(p, p.seriesName === opts.amountLabel ? fmtMoney(p.value as number) : `${fmtQty(p.value as number)} шт`))
-            .join("")
+          tipHead(fmtMonth(arr[0]?.axisValue, "full")) +
+          arr.map((p) => row(p, p.seriesName === opts.amountLabel ? fmtMoney(p.value as number) : fmtPcs(p.value as number))).join("")
         );
       },
     },
     xAxis: { type: "category", data: months, ...axisCommon, splitLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: string) => fmtMonth(v) } },
     yAxis: [
-      { type: "value", ...axisCommon, axisLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => fmtCompact(v) } },
-      { type: "value", ...axisCommon, axisLine: { show: false }, splitLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => fmtCompact(v) } },
+      { type: "value", min: 0, ...axisCommon, axisLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => fmtCompact(v) } },
+      { type: "value", min: 0, ...axisCommon, axisLine: { show: false }, splitLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => fmtCompact(v) } },
     ],
     series: [
       {
         name: opts.amountLabel,
         type: "bar",
         data: amount,
-        barMaxWidth: 28,
-        itemStyle: { color: opts.barColor ?? chartColors.historical, borderRadius: [4, 4, 0, 0] },
-        emphasis: { itemStyle: { color: chartColors.forecast } },
+        barMaxWidth: 24,
+        itemStyle: { color: opts.barColor ?? chartColors.history, borderRadius: [4, 4, 0, 0] },
       },
       {
         name: opts.unitsLabel,
@@ -59,7 +124,7 @@ export function monthlyAmountUnitsOption(
   };
 }
 
-/** Donut with labels outside. */
+/** Donut — only for a handful of parts of a whole. */
 export function donutOption(data: { name: string; value: number; color?: string }[], centerLabel?: string): EChartsOption {
   return {
     tooltip: {
@@ -67,7 +132,7 @@ export function donutOption(data: { name: string; value: number; color?: string 
       trigger: "item",
       formatter: (p: unknown) => {
         const q = p as TooltipParam;
-        return `${q.marker}${q.name}<br/><b>${fmtMoney(q.value as number)}</b> · ${fmtNumber(q.percent, 1)}%`;
+        return tipHead(q.name ?? "") + tipRow(q.marker ?? "", fmtNumber(q.percent, 1) + " %", fmtMoney(q.value as number));
       },
     },
     title: centerLabel
@@ -76,10 +141,10 @@ export function donutOption(data: { name: string; value: number; color?: string 
     series: [
       {
         type: "pie",
-        radius: ["52%", "76%"],
+        radius: ["58%", "80%"],
         avoidLabelOverlap: true,
         padAngle: 1.5,
-        itemStyle: { borderRadius: 4, borderColor: "#fff", borderWidth: 1 },
+        itemStyle: { borderRadius: 3, borderColor: "#fff", borderWidth: 1 },
         label: { show: false },
         data: data.map((d) => ({ name: d.name, value: d.value, itemStyle: d.color ? { color: d.color } : undefined })),
       },
@@ -87,44 +152,52 @@ export function donutOption(data: { name: string; value: number; color?: string 
   };
 }
 
-/** Horizontal bars, categories on Y. */
+/** Horizontal bars, categories on Y (used for comparisons between categories). */
 export function hBarOption(
   categories: string[],
   series: { name: string; data: (number | null)[]; color: string; format?: (v: number) => string }[],
-  opts: { valueFormat?: (v: number) => string; legend?: boolean; stack?: boolean; labelWidth?: number } = {},
+  opts: { valueFormat?: (v: number) => string; legend?: boolean; stack?: boolean; labelWidth?: number; showValues?: boolean; unit?: string } = {},
 ): EChartsOption {
   const vf = opts.valueFormat ?? ((v: number) => fmtCompact(v));
   return {
-    grid: { left: 4, right: 24, top: opts.legend ? 30 : 4, bottom: 4, containLabel: true },
+    grid: { left: 4, right: opts.showValues ? 64 : 20, top: opts.legend ? 32 : 6, bottom: opts.unit ? 22 : 4, containLabel: true },
     legend: opts.legend ? { ...legendCommon, top: 0, left: 0 } : undefined,
     tooltip: {
       ...baseTooltip,
-      axisPointer: { type: "shadow", shadowStyle: { color: "rgba(11,27,51,0.04)" } },
+      axisPointer: { type: "shadow", shadowStyle: { color: "rgba(28,36,48,0.04)" } },
       formatter: (ps: unknown) => {
         const arr = ps as TooltipParam[];
-        return (
-          `<div style="font-weight:600;margin-bottom:4px">${arr[0]?.name ?? ""}</div>` +
-          arr.map((p, i) => row(p, (series[i]?.format ?? vf)(p.value as number))).join("")
-        );
+        return tipHead(arr[0]?.name ?? "") + arr.map((p, i) => row(p, (series[i]?.format ?? vf)(p.value as number))).join("");
       },
     },
-    xAxis: { type: "value", ...axisCommon, axisLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => vf(v) } },
+    xAxis: {
+      type: "value",
+      min: 0,
+      ...axisCommon,
+      axisLine: { show: false },
+      axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => vf(v) },
+      ...(opts.unit ? { name: opts.unit, nameLocation: "end" as const, nameGap: 6, nameTextStyle: { color: chartColors.muted, fontSize: 11, verticalAlign: "top" as const, padding: [14, 0, 0, 0] } } : {}),
+    },
     yAxis: {
       type: "category",
       data: categories,
       inverse: true,
       ...axisCommon,
+      axisLine: { show: false },
       splitLine: { show: false },
-      axisLabel: { ...axisCommon.axisLabel, color: chartColors.ink, width: opts.labelWidth ?? 150, overflow: "truncate" },
+      axisLabel: { ...axisCommon.axisLabel, color: chartColors.soft, fontSize: 12, width: opts.labelWidth ?? 150, overflow: "truncate" },
     },
     series: series.map((s) => ({
       name: s.name,
       type: "bar",
       data: s.data,
       stack: opts.stack ? "total" : undefined,
-      barMaxWidth: 14,
-      barGap: "30%",
-      itemStyle: { color: s.color, borderRadius: opts.stack ? 0 : [0, 3, 3, 0] },
+      barMaxWidth: 16,
+      barGap: "35%",
+      itemStyle: { color: s.color, borderRadius: opts.stack ? 0 : [0, 4, 4, 0] },
+      label: opts.showValues
+        ? { show: true, position: "right", color: chartColors.soft, fontSize: 11, fontFamily: FONT, formatter: (p: unknown) => (s.format ?? vf)((p as { value: number }).value) }
+        : undefined,
     })),
   };
 }
@@ -137,15 +210,15 @@ export function vBarOption(
 ): EChartsOption {
   const vf = opts.valueFormat ?? ((v: number) => fmtCompact(v));
   return {
-    grid: { left: 4, right: 8, top: opts.legend ? 34 : 10, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 8, top: opts.legend ? 36 : 10, bottom: 4, containLabel: true },
     legend: opts.legend ? { ...legendCommon, top: 0, left: 0 } : undefined,
     tooltip: {
       ...baseTooltip,
-      axisPointer: { type: "shadow", shadowStyle: { color: "rgba(11,27,51,0.04)" } },
+      axisPointer: { type: "shadow", shadowStyle: { color: "rgba(28,36,48,0.04)" } },
       formatter: (ps: unknown) => {
         const arr = ps as TooltipParam[];
-        const head = opts.categoryFormat ? opts.categoryFormat(String(arr[0]?.axisValue ?? "")) : arr[0]?.axisValue ?? "";
-        return `<div style="font-weight:600;margin-bottom:4px">${head}</div>` + arr.map((p) => row(p, vf(p.value as number))).join("");
+        const head = opts.categoryFormat ? opts.categoryFormat(String(arr[0]?.axisValue ?? "")) : String(arr[0]?.axisValue ?? "");
+        return tipHead(head) + arr.map((p) => row(p, vf(p.value as number))).join("");
       },
     },
     xAxis: {
@@ -155,14 +228,14 @@ export function vBarOption(
       splitLine: { show: false },
       axisLabel: { ...axisCommon.axisLabel, interval: 0, hideOverlap: true, formatter: opts.categoryFormat ? (v: string) => opts.categoryFormat!(v) : undefined },
     },
-    yAxis: { type: "value", ...axisCommon, axisLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => vf(v) } },
+    yAxis: { type: "value", min: 0, ...axisCommon, axisLine: { show: false }, axisLabel: { ...axisCommon.axisLabel, formatter: (v: number) => vf(v) } },
     series: series.map((s, i) => ({
       name: s.name,
       type: "bar",
       data: s.data,
       barMaxWidth: 26,
       barGap: "20%",
-      itemStyle: { color: s.color, borderRadius: [3, 3, 0, 0] },
+      itemStyle: { color: s.color, borderRadius: [4, 4, 0, 0] },
       markLine:
         i === 0 && typeof opts.markLine === "number"
           ? { symbol: "none", silent: true, lineStyle: { color: chartColors.high, type: "dashed" }, label: { show: false }, data: [{ yAxis: opts.markLine }] }

@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Table, TBody, TD, TH, THead, TR } from "./ui/table";
 import { EmptyState, TableSkeleton } from "./States";
 import { cn } from "@/utils/cn";
@@ -13,7 +13,7 @@ export interface Column<T> {
   align?: "left" | "right" | "center";
   className?: string;
   headerClassName?: string;
-  hideBelow?: "md" | "lg" | "xl" | "2xl";
+  hideBelow?: "sm" | "md" | "lg" | "xl" | "2xl";
 }
 
 export interface SortState {
@@ -21,7 +21,13 @@ export interface SortState {
   order: "asc" | "desc";
 }
 
-const hideCls = { md: "hidden md:table-cell", lg: "hidden lg:table-cell", xl: "hidden xl:table-cell", "2xl": "hidden 2xl:table-cell" };
+const hideCls = {
+  sm: "hidden sm:table-cell",
+  md: "hidden md:table-cell",
+  lg: "hidden lg:table-cell",
+  xl: "hidden xl:table-cell",
+  "2xl": "hidden 2xl:table-cell",
+};
 
 export function DataTable<T>({
   columns,
@@ -31,10 +37,12 @@ export function DataTable<T>({
   sort,
   onSort,
   onRowClick,
+  rowLabel,
   empty,
   skeletonRows = 10,
   dense,
   fetching,
+  maxHeight,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -43,10 +51,14 @@ export function DataTable<T>({
   sort?: SortState;
   onSort?: (s: SortState) => void;
   onRowClick?: (row: T) => void;
+  /** Accessible name for a clickable row (screen readers / keyboard). */
+  rowLabel?: (row: T) => string;
   empty?: ReactNode;
   skeletonRows?: number;
   dense?: boolean;
   fetching?: boolean;
+  /** Enables an inner scroll area with a sticky header. */
+  maxHeight?: number;
 }) {
   if (loading) return <TableSkeleton rows={skeletonRows} cols={Math.min(columns.length, 7)} />;
   if (!rows.length) return <>{empty ?? <EmptyState />}</>;
@@ -56,14 +68,20 @@ export function DataTable<T>({
     if (sort?.sort === key) onSort({ sort: key, order: sort.order === "desc" ? "asc" : "desc" });
     else onSort({ sort: key, order: "desc" });
   };
+  const onKey = (e: KeyboardEvent<HTMLTableRowElement>, r: T) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onRowClick?.(r);
+    }
+  };
 
   return (
-    <div className={cn("transition-opacity", fetching && "opacity-60")}>
-      <Table>
+    <div className={cn("transition-opacity duration-200", fetching && "opacity-60")} aria-busy={fetching || undefined}>
+      <Table maxHeight={maxHeight}>
         <THead>
           <tr>
             {columns.map((c) => {
-              const active = sort?.sort === c.sortKey;
+              const active = !!c.sortKey && sort?.sort === c.sortKey;
               const sortable = !!c.sortKey && !!onSort;
               return (
                 <TH
@@ -81,16 +99,20 @@ export function DataTable<T>({
                       type="button"
                       onClick={() => toggle(c.sortKey!)}
                       className={cn(
-                        "inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink",
+                        "-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 transition-colors hover:text-ink",
                         active && "text-ink",
                         c.align === "right" && "flex-row-reverse",
                       )}
                     >
                       {c.header}
                       {active ? (
-                        sort?.order === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />
+                        sort?.order === "asc" ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-primary-hover" aria-hidden />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-primary-hover" aria-hidden />
+                        )
                       ) : (
-                        <ArrowUpDown className="h-3 w-3 opacity-40" />
+                        <ChevronsUpDown className="h-3.5 w-3.5 opacity-40" aria-hidden />
                       )}
                     </button>
                   ) : (
@@ -105,14 +127,17 @@ export function DataTable<T>({
           {rows.map((r, i) => (
             <TR
               key={rowKey(r, i)}
-              className={cn(onRowClick && "cursor-pointer hover:bg-primary-soft/40")}
+              className={cn(onRowClick && "cursor-pointer focus-visible:bg-primary-subtle focus-visible:outline-none")}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
+              onKeyDown={onRowClick ? (e) => onKey(e, r) : undefined}
+              tabIndex={onRowClick ? 0 : undefined}
+              aria-label={onRowClick && rowLabel ? rowLabel(r) : undefined}
             >
               {columns.map((c) => (
                 <TD
                   key={c.key}
                   className={cn(
-                    dense && "h-9",
+                    dense && "h-11",
                     c.align === "right" && "text-right tabular-nums",
                     c.align === "center" && "text-center",
                     c.hideBelow && hideCls[c.hideBelow],

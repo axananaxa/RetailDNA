@@ -24,3 +24,6 @@ export function humanizeKey(k: string): string {
   const s = k.replace(/_/g, " ").trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/** "сеть" → "Сеть" (data values from the API are lower-case). */
+export const capitalize = (s: string | null | undefined): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");

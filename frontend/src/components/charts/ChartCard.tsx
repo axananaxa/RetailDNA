@@ -41,7 +41,7 @@ export function ChartCard({
         ) : (
           children
         )}
-        {footer && <div className="mt-3">{footer}</div>}
+        {footer && <div className="mt-4">{footer}</div>}
       </CardBody>
     </Card>
   );

@@ -1,13 +1,13 @@
-import { History, Sparkles, FlaskConical } from "lucide-react";
+import { History, TrendingUp, FlaskConical } from "lucide-react";
 import type { Kind } from "@/types/api";
 import { useT } from "@/i18n";
-import { Badge } from "./ui/badge";
+import { Badge, type BadgeTone } from "./ui/badge";
 import { Tooltip } from "./ui/tooltip";
 import { cn } from "@/utils/cn";
 
-const meta: Record<Kind, { tone: "historical" | "primary" | "scenario"; Icon: typeof History }> = {
+const meta: Record<Kind, { tone: BadgeTone; Icon: typeof History }> = {
   historical: { tone: "historical", Icon: History },
-  forecast: { tone: "primary", Icon: Sparkles },
+  forecast: { tone: "forecast", Icon: TrendingUp },
   scenario: { tone: "scenario", Icon: FlaskConical },
 };
 
@@ -17,8 +17,8 @@ export function KindBadge({ kind, className, withHint = true }: { kind: Kind | s
   const k: Kind = kind === "forecast" || kind === "scenario" ? kind : "historical";
   const { tone, Icon } = meta[k];
   const badge = (
-    <Badge tone={tone} className={cn("uppercase tracking-wide text-[10px]", className)}>
-      <Icon className="h-3 w-3" />
+    <Badge tone={tone} className={cn("h-5 gap-1 px-1.5 text-[11px]", className)} tabIndex={withHint ? 0 : undefined}>
+      <Icon className="h-3 w-3" aria-hidden />
       {t(`kind.${k}`)}
     </Badge>
   );

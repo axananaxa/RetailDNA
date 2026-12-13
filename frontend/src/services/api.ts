@@ -21,6 +21,11 @@ import type {
   SupervisorDetail,
   SupervisorRow,
 } from "@/types/api";
+import { translate, type TKey } from "@/i18n";
+import { formatLang } from "@/utils/format";
+
+/** Messages created on the client follow the current UI language; `detail` texts from the API are shown as sent. */
+const tr = (key: TKey, vars?: Record<string, string | number>) => translate(formatLang(), key, vars);
 
 export const API_BASE = "/api";
 
@@ -65,23 +70,23 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     });
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw e;
-    throw new ApiError(0, "Сервер недоступен. Проверьте, что backend запущен.");
+    throw new ApiError(0, tr("errors.serverDown"));
   }
   if (!res.ok) {
-    let detail = `Ошибка ${res.status}`;
+    let detail = tr("errors.http", { status: res.status });
     try {
       const data = await res.json();
       if (typeof data?.detail === "string") detail = data.detail;
       else if (Array.isArray(data?.detail)) detail = data.detail.map((d: { msg?: string }) => d?.msg ?? "").filter(Boolean).join("; ") || detail;
     } catch {
       /* non-JSON error body (e.g. proxy 502/504) */
-      if (res.status >= 502 && res.status <= 504) detail = "Сервер недоступен. Проверьте, что backend запущен.";
+      if (res.status >= 502 && res.status <= 504) detail = tr("errors.serverDown");
     }
     throw new ApiError(res.status, detail);
   }
   const ct = res.headers.get("content-type") ?? "";
   if (!ct.includes("json")) {
-    throw new ApiError(res.status, "Неожиданный ответ сервера (не JSON)");
+    throw new ApiError(res.status, tr("errors.notJson"));
   }
   return (await res.json()) as T;
 }
@@ -126,10 +131,10 @@ export async function downloadFile(url: string, filename: string): Promise<void>
   try {
     res = await fetch(url);
   } catch {
-    throw new ApiError(0, "Сервер недоступен");
+    throw new ApiError(0, tr("errors.serverDown"));
   }
   if (!res.ok) {
-    let detail = `Ошибка ${res.status}`;
+    let detail = tr("errors.http", { status: res.status });
     try {
       const d = await res.json();
       if (typeof d?.detail === "string") detail = d.detail;

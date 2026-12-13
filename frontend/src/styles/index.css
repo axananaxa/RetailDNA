@@ -13,27 +13,69 @@
   }
   body {
     @apply bg-canvas font-sans text-ink;
-    font-feature-settings: "cv11", "ss01", "tnum" 0;
+    font-feature-settings: "cv11", "ss01";
     font-size: 14px;
+    line-height: 20px;
+    /* Long Kazakh/English words wrap instead of overflowing their card (does not change table min-widths). */
+    overflow-wrap: break-word;
   }
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
   ::selection {
-    background: rgb(var(--c-primary) / 0.18);
+    background: rgb(var(--c-primary) / 0.22);
   }
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--c-line-strong)) transparent;
   }
+  /* One visible, consistent keyboard focus style across the app. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-primary-hover));
+    outline-offset: 2px;
+  }
+  /* Grid items may shrink below their content width (tables, chips scroll inside instead of widening the page). */
+  .grid > * {
+    min-width: 0;
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
 }
 
 @layer components {
   .link {
-    @apply font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors hover:text-primary hover:decoration-primary;
+    @apply rounded-sm font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors hover:text-primary-strong hover:decoration-primary;
   }
   .stat-label {
-    @apply text-[11px] font-medium uppercase tracking-wide text-ink-muted;
+    @apply text-xs font-medium text-ink-muted;
+  }
+  .eyebrow {
+    @apply text-2xs font-semibold uppercase tracking-[0.08em] text-ink-faint;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Interactive card: only for cards that navigate or open something. Lift ≤ 2 px, softer shadow, stronger border. */
+  .card-interactive {
+    @apply cursor-pointer transition-[transform,box-shadow,border-color] duration-150 ease-out;
+  }
+  .card-interactive:focus-visible {
+    @apply -translate-y-0.5 border-line-strong shadow-hover;
+  }
+  @media (hover: hover) {
+    .card-interactive:hover {
+      @apply -translate-y-0.5 border-line-strong shadow-hover;
+    }
+  }
+  .card-interactive:active {
+    @apply translate-y-0 shadow-card duration-100;
+  }
+  /* Bottom sheets / fixed bars respect the iPhone home indicator. */
+  .pb-safe {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
 
@@ -42,6 +84,8 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

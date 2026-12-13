@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/States";
 import { Tooltip } from "@/components/ui/tooltip";
 import { fmtDate, fmtMoneyCompact, fmtNumber, fmtQty } from "@/utils/format";
+import { dlGroup, dlType } from "@/i18n/data";
 
 /** Table of plan rows (current / do_not_sell / verify). */
 export function PlanTable({
@@ -32,11 +33,11 @@ export function PlanTable({
       sortKey: "outlet_id",
       cell: (r) => (
         <div className="min-w-[110px]">
-          <Link to={`/outlets/${encodeURIComponent(r.outlet_id)}`} className="link" onClick={(e) => e.stopPropagation()}>
+          <Link to={`/outlets/${encodeURIComponent(r.outlet_id)}`} className="link font-semibold" onClick={(e) => e.stopPropagation()}>
             {r.outlet_id}
           </Link>
           <div className="text-[11.5px] text-ink-muted">
-            {r.outlet_type}
+            {dlType(r.outlet_type)}
             {showRep && r.rep_id ? ` · ${r.rep_id}` : ""}
           </div>
         </div>
@@ -48,10 +49,10 @@ export function PlanTable({
       sortKey: "sku_name",
       cell: (r) => (
         <div className="min-w-[160px]">
-          <Link to={`/products/${encodeURIComponent(r.sku_id)}`} className="font-medium text-ink hover:text-primary">
+          <Link to={`/products/${encodeURIComponent(r.sku_id)}`} className="font-medium text-ink hover:text-primary-strong">
             {r.sku_name}
           </Link>
-          <div className="text-[11.5px] text-ink-muted">{r.group}</div>
+          <div className="text-[11.5px] text-ink-muted">{dlGroup(r.group)}</div>
         </div>
       ),
     },
@@ -67,7 +68,7 @@ export function PlanTable({
       hideBelow: "md",
       cell: (r) => (
         <Tooltip content={r.reason && r.reason.length > 70 ? r.reason : undefined}>
-          <span className="line-clamp-2 max-w-[360px] text-[12.5px] text-ink-soft">{r.reason || "—"}</span>
+          <span className="line-clamp-2 max-w-[380px] text-[13px] leading-[18px] text-ink-soft">{r.reason || "—"}</span>
         </Tooltip>
       ),
     },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FilterX, Search } from "lucide-react";
+import { Ban, FilterX, PlusCircle, Search } from "lucide-react";
 import { useOutletFilters, useOutlets } from "@/hooks/queries";
 import { useUrlParams } from "@/hooks/useUrlParams";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -11,15 +11,18 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip } from "@/components/ui/tooltip";
 import { DataTable, type Column } from "@/components/DataTable";
 import { Pagination } from "@/components/Pagination";
 import { EmptyState, ErrorState } from "@/components/States";
 import { KindBadge } from "@/components/KindBadge";
 import { Footnote } from "@/components/Footnote";
 import { fmtMoneyCompact, fmtNumber, fmtQty } from "@/utils/format";
-import { arr } from "@/utils/data";
+import { arr, capitalize } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import type { OutletQuery, OutletRow, RepRef } from "@/types/api";
+import { dlGroup, dlLocality, dlType } from "@/i18n/data";
+import { HelpTip } from "@/components/HelpTip";
 
 const FILTER_KEYS = ["type", "district", "locality", "rep_id", "supervisor_id", "group", "key_account", "is_new"] as const;
 
@@ -30,8 +33,8 @@ function Toggle({ active, onClick, children }: { active: boolean; onClick: () =>
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors",
-        active ? "border-primary/50 bg-primary-soft text-primary-strong" : "border-line-strong bg-surface text-ink-soft hover:bg-canvas",
+        "h-9 rounded-md border px-3 text-[13px] font-medium transition-colors duration-150",
+        active ? "border-primary/60 bg-primary-soft text-primary-strong" : "border-line-strong bg-surface text-ink-soft hover:border-ink-faint hover:bg-subtle",
       )}
     >
       {children}
@@ -83,8 +86,13 @@ export default function OutletsPage() {
   const repOptions = reps
     .filter((r) => !supervisorId || r.supervisor_id === supervisorId)
     .map((r) => ({ value: r.rep_id, label: `${r.rep_name} (${r.rep_id})` }));
-  const opt = (xs: string[] | undefined) => arr<string>(xs).map((x) => ({ value: x, label: x }));
+  const opt = (xs: string[] | undefined, label: (x: string) => string = capitalize) => arr<string>(xs).map((x) => ({ value: x, label: label(x) }));
   const activeFilters = FILTER_KEYS.filter((k) => !!get(k)).length + (get("search") ? 1 : 0);
+  const reset = () => {
+    setSearchText("");
+    clear(["sort", "order", "page_size"]);
+  };
+  const all = t("common.all").toLowerCase();
 
   const columns: Column<OutletRow>[] = [
     {
@@ -93,101 +101,129 @@ export default function OutletsPage() {
       sortKey: "outlet_id",
       cell: (r) => (
         <div className="flex items-center gap-1.5">
-          <span className="font-medium text-ink">{r.outlet_id}</span>
-          {r.is_key_account && <Badge tone="secondary">KA</Badge>}
+          <span className="font-semibold text-ink">{r.outlet_id}</span>
+          {r.is_key_account && <Badge tone="slate">KA</Badge>}
           {r.is_new && <Badge tone="primary">{t("common.newOutlet")}</Badge>}
         </div>
       ),
     },
-    { key: "type", header: t("outlets.colType"), sortKey: "type", cell: (r) => <span className="text-ink-soft">{r.type}</span> },
+    { key: "type", header: t("outlets.colType"), sortKey: "type", cell: (r) => <span className="text-ink-soft">{dlType(r.type)}</span> },
     {
       key: "loc",
-      header: t("outlets.colLocality"),
+      header: t("outlets.colTerritory"),
       sortKey: "locality",
       hideBelow: "lg",
       cell: (r) => (
         <div className="max-w-[200px] truncate">
-          <span className="text-ink-soft">{r.locality}</span>
-          <span className="text-ink-faint"> · {r.district}</span>
+          <span className="text-ink-soft">{dlLocality(r.locality)}</span>
+          {r.district && <span className="text-ink-muted"> · {r.district}</span>}
         </div>
       ),
     },
     { key: "rep", header: t("outlets.colRep"), sortKey: "rep_name", hideBelow: "xl", cell: (r) => <span className="text-ink-soft">{r.rep_name}</span> },
-    { key: "skus", header: t("outlets.colSkus"), sortKey: "n_skus", align: "right", cell: (r) => fmtNumber(r.n_skus) },
-    { key: "amount", header: t("outlets.colAmount"), sortKey: "amount_month", align: "right", cell: (r) => <span className="font-medium">{fmtMoneyCompact(r.amount_month)}</span> },
-    { key: "units", header: t("outlets.colUnits"), sortKey: "units_month", align: "right", hideBelow: "md", cell: (r) => fmtQty(r.units_month) },
-    { key: "top", header: t("outlets.colTopGroup"), sortKey: "top_group", hideBelow: "2xl", cell: (r) => <span className="text-ink-soft">{r.top_group ?? "—"}</span> },
+    { key: "skus", header: t("outlets.colSkus"), sortKey: "n_skus", align: "right", hideBelow: "sm", cell: (r) => fmtNumber(r.n_skus) },
+    {
+      key: "amount",
+      header: t("outlets.colAmount"),
+      sortKey: "amount_month",
+      align: "right",
+      cell: (r) => <span className="font-semibold">{fmtMoneyCompact(r.amount_month)}</span>,
+    },
+    { key: "units", header: t("outlets.colUnits"), sortKey: "units_month", align: "right", hideBelow: "2xl", cell: (r) => fmtQty(r.units_month) },
+    { key: "top", header: t("outlets.colTopGroup"), sortKey: "top_group", hideBelow: "2xl", cell: (r) => <span className="text-ink-soft">{r.top_group ? dlGroup(r.top_group) : "—"}</span> },
     {
       key: "pot",
       header: t("outlets.colPotential"),
       sortKey: "potential_amount",
       align: "right",
-      cell: (r) => <span className="font-medium text-primary-strong">{fmtMoneyCompact(r.potential_amount)}</span>,
+      cell: (r) => <span className="font-semibold text-forecast-strong">{fmtMoneyCompact(r.potential_amount)}</span>,
     },
-    { key: "opp", header: t("outlets.colOpp"), sortKey: "n_opportunities", align: "right", hideBelow: "xl", cell: (r) => fmtNumber(r.n_opportunities) },
     {
-      key: "dns",
-      header: t("outlets.colDns"),
+      key: "signals",
+      header: t("outlets.colSignals"),
       sortKey: "n_dns",
-      align: "right",
-      hideBelow: "lg",
-      cell: (r) => <span className={r.n_dns > 0 ? "font-medium text-risk-high" : "text-ink-faint"}>{fmtNumber(r.n_dns)}</span>,
+      hideBelow: "md",
+      cell: (r) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {r.n_opportunities > 0 && (
+            <Tooltip content={t("outlets.sigOppHint")}>
+              <Badge tone="success" tabIndex={0}>
+                <PlusCircle className="h-3.5 w-3.5" aria-hidden />
+                {t("outlets.sigOpp", { n: fmtNumber(r.n_opportunities) })}
+              </Badge>
+            </Tooltip>
+          )}
+          {r.n_dns > 0 && (
+            <Tooltip content={t("outlets.sigDnsHint")}>
+              <Badge tone="danger" tabIndex={0}>
+                <Ban className="h-3.5 w-3.5" aria-hidden />
+                {t("outlets.sigDns", { n: fmtNumber(r.n_dns) })}
+              </Badge>
+            </Tooltip>
+          )}
+          {r.n_opportunities <= 0 && r.n_dns <= 0 && <span className="text-[12.5px] text-ink-muted">{t("outlets.sigNone")}</span>}
+        </div>
+      ),
     },
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={t("outlets.title")}
         subtitle={t("outlets.subtitle")}
-        badges={
-          data ? (
-            <Badge tone="neutral" className="tabular-nums">
-              {t("outlets.found", { n: fmtNumber(data.total) })}
-            </Badge>
-          ) : undefined
-        }
         actions={
-          <div className="flex items-center gap-1.5 text-[12px] text-ink-muted">
-            <KindBadge kind="historical" /> {t("outlets.colAmount")}
-            <KindBadge kind="forecast" className="ml-2" /> {t("outlets.colPotential")}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <KindBadge kind="historical" /> {t("outlets.colAmount")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <KindBadge kind="forecast" /> {t("outlets.colPotential")}
+            </span>
           </div>
         }
       />
 
-      <Card className="p-3">
-        <div className="flex flex-wrap items-end gap-2">
+      <Card className="p-4 sm:p-5">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <span className="text-[13px] font-semibold text-ink">{t("common.filters")}</span>
+          <div className="flex items-center gap-3">
+            {data && (
+              <span className="text-[13px] tabular-nums text-ink-muted" aria-live="polite">
+                {t("outlets.found", { n: fmtNumber(data.total) })}
+              </span>
+            )}
+            {activeFilters > 0 && (
+              <Button variant="tertiary" size="sm" onClick={reset}>
+                <FilterX className="h-4 w-4" aria-hidden /> {t("common.resetFilters")}
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
           <Input
-            className="w-full sm:w-[220px]"
+            className="sm:col-span-2 lg:col-span-1"
             icon={<Search className="h-4 w-4" />}
             placeholder={t("outlets.searchPlaceholder")}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             aria-label={t("outlets.searchPlaceholder")}
           />
-          <Select className="w-[150px]" aria-label={t("common.type")} placeholder={`${t("common.type")}: ${t("common.all").toLowerCase()}`} options={opt(f?.types)} value={get("type")} onValueChange={(v) => set({ type: v }, { resetPage: true })} />
-          <Select className="w-[160px]" aria-label={t("common.district")} placeholder={`${t("common.district")}: ${t("common.all").toLowerCase()}`} options={opt(f?.districts)} value={get("district")} onValueChange={(v) => set({ district: v }, { resetPage: true })} />
-          <Select className="w-[200px]" aria-label={t("common.locality")} placeholder={`${t("common.locality")}: ${t("common.all").toLowerCase()}`} options={opt(f?.localities)} value={get("locality")} onValueChange={(v) => set({ locality: v }, { resetPage: true })} />
-          <Select className="w-[150px]" aria-label={t("common.supervisor")} placeholder={`${t("common.supervisor")}: ${t("common.all").toLowerCase()}`} options={opt(f?.supervisors)} value={supervisorId} onValueChange={(v) => set({ supervisor_id: v, rep_id: null }, { resetPage: true })} />
-          <Select className="w-[190px]" aria-label={t("common.rep")} placeholder={`${t("common.rep")}: ${t("common.all").toLowerCase()}`} options={repOptions} value={get("rep_id")} onValueChange={(v) => set({ rep_id: v }, { resetPage: true })} />
-          <Select className="w-[190px]" aria-label={t("outlets.colTopGroup")} placeholder={`${t("outlets.colTopGroup")}: ${t("common.all").toLowerCase()}`} options={opt(f?.groups)} value={get("group")} onValueChange={(v) => set({ group: v }, { resetPage: true })} />
+          <Select aria-label={t("common.type")} placeholder={`${t("common.type")}: ${all}`} options={opt(f?.types, dlType)} value={get("type")} onValueChange={(v) => set({ type: v }, { resetPage: true })} />
+          <Select aria-label={t("common.district")} placeholder={`${t("common.district")}: ${all}`} options={opt(f?.districts)} value={get("district")} onValueChange={(v) => set({ district: v }, { resetPage: true })} />
+          <Select aria-label={t("common.locality")} placeholder={`${t("common.locality")}: ${all}`} options={opt(f?.localities, (x) => capitalize(dlLocality(x)))} value={get("locality")} onValueChange={(v) => set({ locality: v }, { resetPage: true })} />
+          <Select aria-label={t("common.supervisor")} placeholder={`${t("common.supervisor")}: ${all}`} options={opt(f?.supervisors)} value={supervisorId} onValueChange={(v) => set({ supervisor_id: v, rep_id: null }, { resetPage: true })} />
+          <Select aria-label={t("common.rep")} placeholder={`${t("common.rep")}: ${all}`} options={repOptions} value={get("rep_id")} onValueChange={(v) => set({ rep_id: v }, { resetPage: true })} />
+          <Select aria-label={t("outlets.colTopGroup")} placeholder={`${t("outlets.colTopGroup")}: ${all}`} options={opt(f?.groups, dlGroup)} value={get("group")} onValueChange={(v) => set({ group: v }, { resetPage: true })} />
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
           <Toggle active={get("key_account") === "1"} onClick={() => set({ key_account: get("key_account") === "1" ? null : "1" }, { resetPage: true })}>
             {t("outlets.keyAccountOnly")}
           </Toggle>
+          <HelpTip term="ka" className="self-center" />
           <Toggle active={get("is_new") === "1"} onClick={() => set({ is_new: get("is_new") === "1" ? null : "1" }, { resetPage: true })}>
             {t("outlets.newOnly")}
           </Toggle>
-          {activeFilters > 0 && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setSearchText("");
-                clear(["sort", "order", "page_size"]);
-              }}
-            >
-              <FilterX className="h-4 w-4" /> {t("common.resetFilters")}
-            </Button>
-          )}
         </div>
       </Card>
 
@@ -200,23 +236,19 @@ export default function OutletsPage() {
               columns={columns}
               rows={arr<OutletRow>(data?.items)}
               rowKey={(r) => r.outlet_id}
+              rowLabel={(r) => t("outlets.open", { id: r.outlet_id })}
               loading={isLoading}
               fetching={isFetching && !isLoading}
               sort={{ sort, order }}
               onSort={(s) => set({ sort: s.sort, order: s.order }, { resetPage: true })}
               onRowClick={(r) => navigate(`/outlets/${encodeURIComponent(r.outlet_id)}`)}
               skeletonRows={12}
+              maxHeight={pageSize > 25 ? 760 : undefined}
               empty={
                 <EmptyState
                   title={t("common.emptyFiltered")}
                   action={
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setSearchText("");
-                        clear(["sort", "order", "page_size"]);
-                      }}
-                    >
+                    <Button size="sm" onClick={reset}>
                       {t("common.resetFilters")}
                     </Button>
                   }

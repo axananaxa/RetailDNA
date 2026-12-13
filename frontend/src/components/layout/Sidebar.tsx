@@ -1,115 +1,121 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { NAV, SECTIONS, type NavItem } from "@/config/navigation";
-import { brand } from "@/config/brand";
-import { LANGS, useI18n } from "@/i18n";
+import { CalendarRange, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { NAV, SECTIONS, isActive } from "@/config/navigation";
+import { useI18n } from "@/i18n";
+import { useMeta } from "@/hooks/queries";
+import { fmtDate } from "@/utils/format";
 import { Tooltip } from "../ui/tooltip";
+import { BrandMark, Wordmark } from "./BrandMark";
 import { cn } from "@/utils/cn";
+import { usePeriods } from "@/hooks/usePeriods";
 
-function Logo({ collapsed }: { collapsed: boolean }) {
-  return (
-    <div className="flex h-14 items-center gap-2.5 px-4">
-      <svg viewBox="0 0 32 32" className="h-7 w-7 shrink-0" aria-hidden>
-        <rect width="32" height="32" rx="8" fill={brand.colors.ink} />
-        <path d="M11 7c0 6 10 6 10 12s-10 6-10 6M21 7c0 6-10 6-10 12" stroke={brand.colors.primary} strokeWidth="2.4" fill="none" strokeLinecap="round" />
-      </svg>
-      {!collapsed && (
-        <div className="min-w-0 leading-tight">
-          <div className="truncate text-[14px] font-bold tracking-[0.06em] text-ink">{brand.productName}</div>
-          <div className="truncate text-[10.5px] text-ink-muted">{brand.company}</div>
-        </div>
-      )}
-    </div>
-  );
-}
+export const SIDEBAR_W = { expanded: 248, collapsed: 72 };
 
-function isActive(item: NavItem, pathname: string) {
-  if (item.to === "/") return pathname === "/";
-  if (item.to === "/dna") return pathname.startsWith("/dna") || /^\/outlets\/[^/]+/.test(pathname);
-  if (item.end) return pathname === item.to;
-  return pathname.startsWith(item.to);
-}
-
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const { t, lang, setLang } = useI18n();
+/** Navigation list shared by the desktop sidebar and the mobile drawer. */
+export function NavList({ collapsed = false, onNavigate, idPrefix = "nav" }: { collapsed?: boolean; onNavigate?: () => void; idPrefix?: string }) {
+  const { t } = useI18n();
   const { pathname } = useLocation();
   return (
-    <motion.aside
-      initial={false}
-      animate={{ width: collapsed ? 64 : 236 }}
-      transition={{ type: "spring", stiffness: 380, damping: 38 }}
-      className="sticky top-0 z-30 flex h-screen shrink-0 flex-col overflow-hidden border-r border-line bg-surface"
-    >
-      <Logo collapsed={collapsed} />
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-3" aria-label="Основная навигация">
-        {SECTIONS.map((s) => (
-          <div key={s.id} className="mt-3 first:mt-1">
-            {!collapsed ? (
-              <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-faint">{t(s.label)}</div>
-            ) : (
-              <div className="mx-2 mb-1.5 border-t border-line" />
-            )}
+    <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4" aria-label={t("nav.menu")}>
+      {SECTIONS.map((s) => (
+        <div key={s.id} className="mt-5 first:mt-2">
+          {!collapsed ? (
+            <div className="eyebrow px-3 pb-2">{t(s.label)}</div>
+          ) : (
+            <div className="mx-3 mb-2 border-t border-line" aria-hidden />
+          )}
+          <ul className="space-y-0.5">
             {NAV.filter((n) => n.section === s.id).map((item) => {
               const active = isActive(item, pathname);
               const Icon = item.icon;
               const link = (
                 <NavLink
                   to={item.to}
+                  onClick={onNavigate}
                   className={cn(
-                    "group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors",
-                    active ? "bg-primary-soft text-primary-strong" : "text-ink-soft hover:bg-ink/[0.04] hover:text-ink",
+                    "group relative flex h-10 items-center gap-3 rounded-lg px-3 text-[14px] font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary-hover",
+                    collapsed && "justify-center px-0",
+                    active ? "text-primary-strong" : "text-ink-soft hover:bg-subtle hover:text-ink",
                   )}
                   aria-current={active ? "page" : undefined}
+                  aria-label={collapsed ? t(item.label) : undefined}
                 >
-                  {active && <motion.span layoutId="nav-indicator" className="absolute -left-2.5 top-1.5 h-6 w-[3px] rounded-r bg-primary" />}
-                  <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "text-primary" : "text-ink-muted group-hover:text-ink")} />
-                  {!collapsed && <span className="truncate">{t(item.label)}</span>}
+                  {active && (
+                    <motion.span
+                      layoutId={`${idPrefix}-active`}
+                      className="absolute inset-0 rounded-lg bg-primary-soft"
+                      transition={{ type: "tween", duration: 0.2, ease: "easeOut" }}
+                      aria-hidden
+                    />
+                  )}
+                  <Icon
+                    className={cn("relative h-[18px] w-[18px] shrink-0", active ? "text-primary-hover" : "text-ink-muted group-hover:text-ink-soft")}
+                    strokeWidth={1.9}
+                    aria-hidden
+                  />
+                  {!collapsed && <span className="relative truncate">{t(item.label)}</span>}
                 </NavLink>
               );
-              return (
-                <div key={item.to}>
-                  {collapsed ? (
-                    <Tooltip content={t(item.label)} side="right">
-                      {link}
-                    </Tooltip>
-                  ) : (
-                    link
-                  )}
-                </div>
-              );
+              return <li key={item.to}>{collapsed ? <Tooltip content={t(item.label)} side="right">{link}</Tooltip> : link}</li>;
             })}
-          </div>
-        ))}
-      </nav>
-      <div className="border-t border-line p-2.5">
-        {!collapsed && (
-          <div className="mb-2 flex items-center justify-between px-1.5">
-            <span className="text-[11px] text-ink-faint">{t("nav.language")}</span>
-            <div className="flex rounded-md bg-ink/[0.045] p-0.5">
-              {LANGS.map((l) => (
-                <button
-                  key={l.code}
-                  type="button"
-                  onClick={() => setLang(l.code)}
-                  className={cn(
-                    "rounded px-1.5 py-0.5 text-[11px] font-medium",
-                    lang === l.code ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {l.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** Data period from /api/meta — shown only when the API answers. */
+export function DataPeriod() {
+  const { t } = useI18n();
+  const meta = useMeta();
+  const periods = usePeriods();
+  if (!meta.data) return null;
+  const m = meta.data;
+  return (
+    <div className="rounded-lg border border-line bg-subtle px-3 py-2.5 text-[12px] leading-[18px]">
+      <div className="mb-1 flex items-center gap-1.5 font-medium text-ink-soft">
+        <CalendarRange className="h-3.5 w-3.5 text-ink-faint" aria-hidden />
+        {t("nav.dataPeriod")}
+      </div>
+      <div className="text-ink-muted">
+        {t("nav.history")}: <span className="tabular-nums text-ink-soft">{fmtDate(m.history_start)} – {fmtDate(m.history_end)}</span>
+      </div>
+      <div className="text-ink-muted">
+        {t("nav.forecastPeriod")}: <span className="text-forecast-strong">{periods.forecast}</span>
+      </div>
+    </div>
+  );
+}
+
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
+  return (
+    <motion.aside
+      initial={false}
+      animate={{ width: collapsed ? SIDEBAR_W.collapsed : SIDEBAR_W.expanded }}
+      transition={{ type: "tween", duration: 0.2, ease: "easeOut" }}
+      className="sticky top-0 z-30 hidden h-screen shrink-0 flex-col overflow-hidden border-r border-line bg-surface md:flex"
+    >
+      <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-line", collapsed ? "justify-center px-0" : "px-5")}>
+        <BrandMark />
+        {!collapsed && <Wordmark />}
+      </div>
+      <NavList collapsed={collapsed} />
+      <div className="space-y-3 border-t border-line p-3">
+        {!collapsed && <DataPeriod />}
         <button
           type="button"
           onClick={onToggle}
-          className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] text-ink-muted hover:bg-ink/[0.04] hover:text-ink"
+          className={cn(
+            "flex h-9 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink",
+            collapsed && "justify-center px-0",
+          )}
           aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
+          aria-expanded={!collapsed}
         >
-          {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
+          {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden /> : <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden />}
           {!collapsed && <span>{t("nav.collapse")}</span>}
         </button>
       </div>
