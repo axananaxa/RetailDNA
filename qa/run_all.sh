@@ -27,6 +27,7 @@ printf "%-12s %-4s %s\n" integrity "$([ "$real" -eq 0 ] && echo ok || { fail=1; 
 run keys node keys.mjs
 run func_v2 node func_v2.mjs
 run v42 node v42.mjs
+run commercial node commercial.mjs
 if [ "${1:-}" != "quick" ]; then
   run qa_v3 node qa_v3.mjs
   run stage1 node stage1.mjs

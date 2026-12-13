@@ -33,6 +33,7 @@ import { dlCategory, dlGroup, dlLocality, dlType } from "@/i18n/data";
 import { usePeriods } from "@/hooks/usePeriods";
 import { ChartExpand } from "@/components/charts/ChartExpand";
 import { useExplainedByLgbmPart } from "@/hooks/useExplainScope";
+import { QuantileLine } from "@/features/commercial/QuantileLine";
 
 function validationUnits(v: Forecast["validation_actual"]): number | null {
   if (v == null) return null;
@@ -276,6 +277,7 @@ function ForecastResult({ f, fetching }: { f: Forecast; fetching: boolean }) {
                 {t("forecast.interval")} <HelpTip term="interval" />
               </div>
               <IntervalBar low={pred.low} point={pred.units} high={pred.high} markers={markers} unit={t("forecast.unitsAxis")} />
+              <QuantileLine q={pred} unit={t("forecast.unitsAxis")} />
               {isVal && (
                 <Callout
                   tone="info"

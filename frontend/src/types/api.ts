@@ -1,3 +1,4 @@
+import type { CommercialStateFields, QuantileFields } from "./commercial";
 /**
  * API types — mirror of docs/API_CONTRACT.md (v1).
  * Change only together with the contract and backend/app/schemas.
@@ -14,7 +15,7 @@ export interface Paged<T> {
   page_size: number;
 }
 
-export interface Recommendation {
+export interface Recommendation extends QuantileFields, CommercialStateFields {
   rank: number;
   rep_id: string;
   rep_name: string;
@@ -41,7 +42,7 @@ export interface Recommendation {
   drivers: string[];
 }
 
-export interface PlanRow {
+export interface PlanRow extends QuantileFields, CommercialStateFields {
   rep_id: string;
   outlet_id: string;
   outlet_type: string;
@@ -377,7 +378,7 @@ export interface ForecastCurrent {
   last_shipment: string | null;
 }
 
-export interface ForecastPrediction {
+export interface ForecastPrediction extends QuantileFields {
   units: number;
   amount_kzt: number;
   kg: number;

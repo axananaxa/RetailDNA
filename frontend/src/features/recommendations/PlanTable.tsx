@@ -67,9 +67,17 @@ export function PlanTable({
       header: t("common.reason"),
       hideBelow: "md",
       cell: (r) => (
-        <Tooltip content={r.reason && r.reason.length > 70 ? r.reason : undefined}>
-          <span className="line-clamp-2 max-w-[380px] text-[13px] leading-[18px] text-ink-soft">{r.reason || "—"}</span>
-        </Tooltip>
+        <div className="max-w-[380px]">
+          {/* commercial state (optional, API_COMMERCIAL.md §3a): e.g. «Проверить причину отсутствия заказов» */}
+          {r.commercial_state_ru && (
+            <span className="mb-0.5 inline-block rounded bg-subtle px-1.5 text-[11.5px] font-medium leading-[18px] text-ink-soft" data-commercial-state={r.commercial_state ?? ""}>
+              {r.commercial_state_ru}
+            </span>
+          )}
+          <Tooltip content={r.reason && r.reason.length > 70 ? r.reason : undefined}>
+            <span className="line-clamp-2 text-[13px] leading-[18px] text-ink-soft">{r.reason || "—"}</span>
+          </Tooltip>
+        </div>
       ),
     },
   ];

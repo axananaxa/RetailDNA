@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "@/services/api";
+import { api, ApiError } from "@/services/api";
+import type { CommercialBlock } from "@/types/commercial";
 import type { OutletQuery, RiskKind, SimulateRequest } from "@/types/api";
 
 const LONG = 10 * 60_000; // artifacts are static between pipeline runs
@@ -69,3 +70,45 @@ export const useModel = (enabled = true) => useQuery({ queryKey: qk.model, query
 export const useSupervisors = () => useQuery({ queryKey: qk.supervisors, queryFn: ({ signal }) => api.supervisors(signal), staleTime: LONG });
 export const useSupervisor = (id: string | undefined) =>
   useQuery({ queryKey: qk.supervisor(id ?? ""), queryFn: ({ signal }) => api.supervisor(id!, signal), enabled: !!id, staleTime: LONG });
+
+/* ---------- Commercial blocks v1.5 ---------- */
+
+/**
+ * A commercial block is shown only if the endpoint exists AND available=true AND data != null.
+ * HTTP 404 (backend without the module) is not an error for the UI — the block is simply hidden.
+ */
+const commercialQuery = <T,>(key: string, fn: (signal?: AbortSignal) => Promise<CommercialBlock<T>>) => ({
+  queryKey: ["commercial", key],
+  queryFn: async ({ signal }: { signal?: AbortSignal }) => {
+    try {
+      return await fn(signal);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  staleTime: LONG,
+  retry: (n: number, e: unknown) => !(e instanceof ApiError && e.status < 500) && n < 1,
+});
+export const useReplay = () => useQuery(commercialQuery("replay", api.replay));
+export const useDnsQuality = () => useQuery(commercialQuery("dns-quality", api.dnsQuality));
+export const useIntervalsQuality = () => useQuery(commercialQuery("intervals-quality", api.intervalsQuality));
+export const useSeason = () => useQuery(commercialQuery("season", api.season));
+export const useFrontier = (enabled = true) => useQuery({ ...commercialQuery("frontier", api.frontier), enabled });
+/** Usable block data or null (hidden). */
+export const blockData = <T,>(b: CommercialBlock<T> | null | undefined): T | null => (b && b.available && b.data ? b.data : null);
+/** /api/commercial index; null when the backend has no commercial module (HTTP 404). */
+export const useCommercialIndex = () =>
+  useQuery({
+    queryKey: ["commercial", "index"],
+    queryFn: async ({ signal }) => {
+      try {
+        return await api.commercial(signal);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+    staleTime: LONG,
+    retry: false,
+  });

@@ -17,6 +17,7 @@ import { fmtKg, fmtMoney, fmtPcs, fmtProb, fmtQty } from "@/utils/format";
 import { arr } from "@/utils/data";
 import { cn } from "@/utils/cn";
 import { PacksMeter } from "./RecommendationList";
+import { QuantileLine } from "@/features/commercial/QuantileLine";
 
 function Metric({ label, help, children, sub, className }: { label: string; help?: React.ReactNode; children: React.ReactNode; sub?: React.ReactNode; className?: string }) {
   return (
@@ -139,6 +140,7 @@ export function RecommendationDrawer({
             ) : (
               <span className="text-[13px] font-normal text-ink-muted">{t("recs.drawerNoInterval")}</span>
             )}
+            <QuantileLine q={r} unit={t("common.unitsShort")} />
           </Metric>
           <Metric label={t("common.minPack")} help={<HelpTip term="minPack" />} sub={
               <>

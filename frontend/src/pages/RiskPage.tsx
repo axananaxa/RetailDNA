@@ -25,6 +25,7 @@ import { arr, sortBy } from "@/utils/data";
 import type { IrregularProduct, PlanRow, Recommendation, RiskKind } from "@/types/api";
 import { dlGroup } from "@/i18n/data";
 import { ChartExpand } from "@/components/charts/ChartExpand";
+import { DnsQualityBlock, ReplayBlock } from "@/features/commercial/CommercialBlocks";
 
 const KINDS: RiskKind[] = ["do_not_sell", "verify", "pack_risk", "low_demand"];
 const KIND_STYLE: Record<RiskKind, { icon: string; tone: "danger" | "warning" }> = {
@@ -247,6 +248,9 @@ export default function RiskPage() {
           </div>
         </>
       )}
+      {/* Commercial checks (API_COMMERCIAL.md): hidden when the backend module is absent or not ready */}
+      <ReplayBlock />
+      <DnsQualityBlock />
       <Footnote />
     </div>
   );

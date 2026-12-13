@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Wallet, PlusCircle, Ban, PackageSearch, PackageCheck, Store, FilterX, Info, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { Download, Wallet, PlusCircle, Ban, PackageSearch, PackageCheck, Store, FilterX, Info, SlidersHorizontal, ChevronDown, Calculator } from "lucide-react";
+import { cn } from "@/utils/cn";
+import { OptimizerPanel } from "@/features/commercial/OptimizerPanel";
+import { SeasonBlock } from "@/features/commercial/CommercialBlocks";
 import { AnimatePresence, motion } from "framer-motion";
 import { Modal } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { DUR, EASE_OUT } from "@/utils/motion";
-import { useRep, useReps } from "@/hooks/queries";
+import { useCommercialIndex, useRep, useReps } from "@/hooks/queries";
 import { useUrlParams } from "@/hooks/useUrlParams";
 import { useT } from "@/i18n";
 import { api, downloadFile } from "@/services/api";
@@ -29,7 +32,7 @@ import type { PlanRow, Recommendation, RepRow } from "@/types/api";
 import { dlGroup, dlType } from "@/i18n/data";
 import { usePeriods } from "@/hooks/usePeriods";
 
-type Tab = "new" | "current" | "dns" | "verify";
+type Tab = "new" | "current" | "dns" | "verify" | "optimize";
 const PAGE = 25;
 const MAX_NEW = 15;
 
@@ -111,7 +114,10 @@ export default function RecommendationsPage() {
   const { get, set } = useUrlParams();
   const reps = useReps();
   const repId = get("rep_id");
-  const tab = (["new", "current", "dns", "verify"].includes(get("tab")) ? get("tab") : "new") as Tab;
+  // Commercial module present on the backend (/api/commercial answers) -> optimizer tab is offered.
+  const commercial = useCommercialIndex();
+  const hasCommercial = !!commercial.data;
+  const tab = (["new", "current", "dns", "verify", ...(hasCommercial ? ["optimize"] : [])].includes(get("tab")) ? get("tab") : "new") as Tab;
   const rep = useRep(repId || undefined);
 
   const [group, setGroup] = useState("");
@@ -291,9 +297,15 @@ export default function RecommendationsPage() {
                 <PackageSearch className="h-4 w-4 text-warning" aria-hidden />
                 {t("recs.tabVerify")} <TabCount n={verify.length} tone="warning" />
               </TabsTrigger>
+              {hasCommercial && (
+                <TabsTrigger value="optimize" data-tab-optimize>
+                  <Calculator className="h-4 w-4 text-scenario" aria-hidden />
+                  {t("opt.tab")}
+                </TabsTrigger>
+              )}
             </TabsList>
             {/* Phones: one "Filters" button + bottom sheet */}
-            <div className="mt-3 flex items-center gap-2 sm:hidden">
+            <div className={cn("mt-3 flex items-center gap-2 sm:hidden", tab === "optimize" && "!hidden")}>
               <Button variant="secondary" className="h-11 flex-1 justify-between" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
                 <span className="inline-flex items-center gap-2">
                   <SlidersHorizontal className="h-4 w-4" aria-hidden /> {t("common.filters")}
@@ -313,7 +325,7 @@ export default function RecommendationsPage() {
                 </Button>
               )}
             </div>
-            <div className="mt-4 hidden flex-wrap items-center justify-between gap-3 sm:flex">
+            <div className={cn("mt-4 hidden flex-wrap items-center justify-between gap-3 sm:flex", tab === "optimize" && "sm:hidden")}>
               <span className="text-[13px] font-medium text-ink-soft">{t("common.filters")}</span>
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <Select className="w-full sm:w-auto sm:min-w-[180px] sm:max-w-[260px]" aria-label={t("recs.filterGroup")} placeholder={`${t("recs.filterGroup")}: ${t("common.all").toLowerCase()}`} options={groups.map((g) => ({ value: g, label: dlGroup(g) }))} value={group} onValueChange={setGroup} />
@@ -392,8 +404,14 @@ export default function RecommendationsPage() {
                     {rep.isLoading ? <TableSkeleton rows={8} /> : <RecommendationList items={filteredNew} empty={<EmptyState title={anyFilter ? t("common.emptyFiltered") : t("recs.empty")} compact />} />}
                   </Card>
                 </TabsContent>
+                {hasCommercial && (
+                  <TabsContent value="optimize">
+                    <OptimizerPanel repId={repId || undefined} />
+                  </TabsContent>
+                )}
                 {(["current", "dns", "verify"] as const).map((k) => (
-                  <TabsContent key={k} value={k}>
+                  <TabsContent key={k} value={k} className={k === "current" ? "space-y-4" : undefined}>
+                    {k === "current" && <SeasonBlock />}
                     <Card className="overflow-hidden">
                       <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
                         <p className="flex max-w-3xl items-start gap-2 text-[13px] leading-5 text-ink-soft">

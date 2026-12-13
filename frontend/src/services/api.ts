@@ -21,6 +21,17 @@ import type {
   SupervisorDetail,
   SupervisorRow,
 } from "@/types/api";
+import type {
+  CommercialBlock,
+  CommercialIndex,
+  DnsQualityData,
+  FrontierData,
+  IntervalsQualityData,
+  OptimizeData,
+  OptimizeRequest,
+  ReplayData,
+  SeasonData,
+} from "@/types/commercial";
 import { translate, type TKey } from "@/i18n";
 import { formatLang } from "@/utils/format";
 
@@ -123,6 +134,16 @@ export const api = {
   supervisor: (id: string, signal?: AbortSignal) => request<SupervisorDetail>(`/supervisors/${enc(id)}`, { signal }),
 
   segments: (skuId: string, signal?: AbortSignal) => request<SegmentsResponse>(`/segments/${enc(skuId)}`, { signal }),
+
+  /* Commercial blocks v1.5 (API_COMMERCIAL.md). A missing endpoint (404) = block not available. */
+  commercial: (signal?: AbortSignal) => request<CommercialIndex>("/commercial", { signal }),
+  replay: (signal?: AbortSignal) => request<CommercialBlock<ReplayData>>("/commercial/replay", { signal }),
+  dnsQuality: (signal?: AbortSignal) => request<CommercialBlock<DnsQualityData>>("/commercial/dns-quality", { signal }),
+  intervalsQuality: (signal?: AbortSignal) => request<CommercialBlock<IntervalsQualityData>>("/commercial/intervals-quality", { signal }),
+  season: (signal?: AbortSignal) => request<CommercialBlock<SeasonData>>("/commercial/season", { signal }),
+  frontier: (signal?: AbortSignal) => request<CommercialBlock<FrontierData>>("/commercial/optimize/frontier", { signal }),
+  optimize: (body: OptimizeRequest, signal?: AbortSignal) =>
+    request<CommercialBlock<OptimizeData>>("/commercial/optimize", { method: "POST", body, signal }),
 };
 
 /** Download a file from the API, surfacing errors as ApiError. */

@@ -27,6 +27,7 @@ import { dlFeature, dlGroup, dlModel, dlType } from "@/i18n/data";
 import { ApiTextNote, HelpTip } from "@/components/HelpTip";
 import { ChartExpand } from "@/components/charts/ChartExpand";
 import { useExplainedByLgbmPart } from "@/hooks/useExplainScope";
+import { IntervalsQualityBlock } from "@/features/commercial/CommercialBlocks";
 
 type MetricKey = "logmae" | "ratio_x" | "wape" | "within30" | "pred_actual";
 const METRICS: { key: MetricKey; label: string; pct?: boolean; lowerBetter?: boolean }[] = [
@@ -383,6 +384,7 @@ export default function ModelPage() {
         </TabsList>
 
         <TabsContent value="quality" className="space-y-4">
+          <IntervalsQualityBlock />
           <Glossary n={sel?.n} />
     <Card>
             <CardHeader
