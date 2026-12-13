@@ -18,3 +18,8 @@ artifacts/experiments/
 .idea/
 .vscode/
 *.log
+
+# QA suite
+qa/node_modules/
+qa/out/
+qa/package-lock.json

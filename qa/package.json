@@ -1,0 +1,8 @@
+{
+  "name": "retaildna-qa",
+  "private": true,
+  "type": "module",
+  "description": "Browser regression suite for RetailDNA (Playwright core + installed Google Chrome).",
+  "scripts": { "all": "bash run_all.sh", "quick": "bash run_all.sh quick" },
+  "dependencies": { "playwright-core": "1.49.1" }
+}
